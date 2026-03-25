@@ -210,51 +210,52 @@ export default function Home() {
       Swal.fire({
         ...swalConfig,
         title: "OS Aberta com Sucesso! 🚀",
-        text: `A Ordem de Serviço #${
-          novaOSDoBanco?.numeroOS || nextNumber
-        } foi registrada.`,
+        html: `
+          <p>A Ordem de Serviço <strong>#${
+            novaOSDoBanco?.numeroOS || nextNumber
+          }</strong> foi registrada.</p>
+          <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
+            📲 Notificações automáticas enviadas para os grupos e responsáveis.
+          </p>
+        `,
         icon: "success",
-        showCancelButton: false,
-        confirmButtonColor: "#25D366",
-        confirmButtonText: "Enviar WhatsApp",
-      }).then((result) => {
-        if (result.isConfirmed)
-          window.open(enviarNovaOSWhatsApp(novaOSDoBanco), "_blank");
+        confirmButtonColor: "#10b981",
+        confirmButtonText: "Entendido",
       });
     } catch (err) {
       const msg = err.response?.data?.erro || "Não foi possível abrir a OS.";
       Swal.fire({ ...swalConfig, title: "Erro", text: msg, icon: "error" });
     }
   };
-  const gerarMensagemProcesso = (os, dados) => {
-    const dataFormatada = dados.dataPrevista
-      ? new Date(dados.dataPrevista).toLocaleDateString("pt-BR", {
-          timeZone: "UTC",
-        })
-      : "Não informada";
+  // const gerarMensagemProcesso = (os, dados) => {
+  //   const dataFormatada = dados.dataPrevista
+  //     ? new Date(dados.dataPrevista).toLocaleDateString("pt-BR", {
+  //         timeZone: "UTC",
+  //       })
+  //     : "Não informada";
 
-    return (
-      `👨‍🔧 *OS EM ANDAMENTO - #${os.numeroOS}* ⚙️\n\n` +
-      `🛠️ *TÉCNICO:* ${user.nome}\n` +
-      `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
-      `📝 *STATUS:* Iniciamos a manutenção.\n` +
-      `📅 *PREVISÃO DE ENTREGA:* ${dataFormatada}\n` +
-      `----------------------------------\n` +
-      `💬 *OBSERVAÇÕES:* ${
-        dados.descricaoProcesso || "Equipamento em análise técnica."
-      }`
-    );
-  };
-  const gerarMensagemPronto = (os, dados) => {
-    return (
-      `✅ *OS PRONTA PARA CONFERÊNCIA - #${os.numeroOS}* 🛠️\n\n` +
-      `👤 *SOLICITANTE:* ${os.solicitante}\n` +
-      `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
-      `----------------------------------\n` +
-      `📝 *STATUS:* O serviço foi concluído e os custos foram lançados.\n\n` +
-      `👉 *POR FAVOR:* Acesse o sistema para conferir os valores e finalizar a ordem.`
-    );
-  };
+  //   return (
+  //     `👨‍🔧 *OS EM ANDAMENTO - #${os.numeroOS}* ⚙️\n\n` +
+  //     `🛠️ *TÉCNICO:* ${user.nome}\n` +
+  //     `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
+  //     `📝 *STATUS:* Iniciamos a manutenção.\n` +
+  //     `📅 *PREVISÃO DE ENTREGA:* ${dataFormatada}\n` +
+  //     `----------------------------------\n` +
+  //     `💬 *OBSERVAÇÕES:* ${
+  //       dados.descricaoProcesso || "Equipamento em análise técnica."
+  //     }`
+  //   );
+  // };
+  // const gerarMensagemPronto = (os, dados) => {
+  //   return (
+  //     `✅ *OS PRONTA PARA CONFERÊNCIA - #${os.numeroOS}* 🛠️\n\n` +
+  //     `👤 *SOLICITANTE:* ${os.solicitante}\n` +
+  //     `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
+  //     `----------------------------------\n` +
+  //     `📝 *STATUS:* O serviço foi concluído e os custos foram lançados.\n\n` +
+  //     `👉 *POR FAVOR:* Acesse o sistema para conferir os valores e finalizar a ordem.`
+  //   );
+  // };
   const handleAtualizarStatus = async () => {
     if (isUpdating || isLancingPecas) return;
 
@@ -307,7 +308,6 @@ export default function Home() {
         const statusForm = new FormData();
         statusForm.append("situacao", novaSituacao);
         statusForm.append("executor", dadosModal.executor || osAtual.executor);
-
         statusForm.append("dataParaConcluir", new Date().toISOString());
 
         if (dataPrevista) {
@@ -319,23 +319,16 @@ export default function Home() {
         Swal.fire({
           ...swalConfig,
           title: "Custos Lançados! 💰",
-          text: "A OS agora aguarda conferência do solicitante para ser concluída.",
+          html: `
+            <p>A OS agora aguarda a conferência do solicitante para ser finalizada.</p>
+            <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
+              🤖 <strong>Automação EasyIce:</strong> O solicitante foi notificado para validar os valores.
+            </p>
+          `,
           icon: "success",
           showCancelButton: false,
-          confirmButtonText: "📱 Avisar no WhatsApp",
-          confirmButtonColor: "#25D366",
-        }).then((result) => {
-          if (result.isConfirmed) {
-            const msg = gerarMensagemPronto(osAtual, dadosModal);
-            if (navigator.share) {
-              navigator.share({ text: msg });
-            } else {
-              window.open(
-                `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`,
-                "_blank"
-              );
-            }
-          }
+          confirmButtonText: "Entendido",
+          confirmButtonColor: "#10b981",
         });
       } else {
         const formData = new FormData();
@@ -354,34 +347,58 @@ export default function Home() {
         const osAtualizada = await useUpdateOs(osAtual._id, formData);
 
         if (novaSituacao === "CONCLUÍDO") {
-          const textoWpp =
-            `✅ *OS FINALIZADA - #${osAtual.numeroOS}* ✅\n\n` +
-            `⚙️ *EQUIPAMENTO:* ${osAtual.equipamento}\n` +
-            `👤 *SOLICITANTE:* ${osAtual.solicitante}\n` +
-            `📝 *RELATÓRIO:* ${dadosModal.descricaoFechamento || "Serviço OK"}`;
+          // const textoWpp =
+          //   `✅ *ORDEM DE SERVIÇO FINALIZADA - #${osAtual.numeroOS}* ✅\n\n` +
+          //   `⚙️ *EQUIPAMENTO:* ${osAtual.equipamento}\n` +
+          //   `----------------------------------\n` +
+          //   `🛠️ *EXECUTOR:* ${osAtual.executor}\n` +
+          //   `👤 *SOLICITANTE:* ${osAtual.solicitante}\n` +
+          //   `📦 *PEÇAS UTILIZADAS:* ${
+          //     dadosModal.pecasUtilizadas || "Nenhuma"
+          //   }\n\n` +
+          //   `📝 *RELATÓRIO TÉCNICO:* \n${
+          //     dadosModal.descricaoFechamento ||
+          //     "Serviço concluído conforme solicitado."
+          //   }\n` +
+          //   `----------------------------------` +
+          //   (osAtualizada.arquivoFechamento
+          //     ? `\n🖼️ *Link da Foto:* ${osAtualizada.arquivoFechamento}`
+          //     : "") +
+          //   `\n\n📅 *FINALIZADA EM:* ${new Date().toLocaleDateString()} às ${new Date().toLocaleTimeString(
+          //     [],
+          //     { hour: "2-digit", minute: "2-digit" }
+          //   )}`;
 
           Swal.fire({
             ...swalConfig,
-            title: "Finalizada!",
-            text: `A OS #${osAtual.numeroOS} foi concluída.`,
+            title: "OS Finalizada! ✅",
+            html: `
+              <p>A Ordem de Serviço <strong>#${osAtual.numeroOS}</strong> foi concluída e arquivada.</p>
+              <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
+                🤖 <strong>Relatório Enviado:</strong> O grupo de fechamento recebeu o resumo técnico via WhatsApp.
+              </p>
+            `,
             icon: "success",
-            confirmButtonText: "📱 Avisar no WhatsApp",
-            confirmButtonColor: "#25D366",
-          }).then((result) => {
-            if (result.isConfirmed) {
-              window.open(
-                `https://api.whatsapp.com/send?text=${encodeURIComponent(
-                  textoWpp
-                )}`,
-                "_blank"
-              );
-            }
+            confirmButtonText: "Ótimo!",
+            confirmButtonColor: "#10b981",
           });
         } else {
-          Swal.fire({ ...swalConfig, title: "Atualizado!", icon: "success" });
+          Swal.fire({
+            ...swalConfig,
+            title: "OS em processo! 👨‍🔧",
+            html: `
+              <p>A Ordem de Serviço <strong>#${osAtual.numeroOS}</strong> agora está em processo de execução.</p>
+              <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
+                🤖 <strong>Status Atualizado:</strong> O solicitante recebeu a confirmação e a previsão de entrega via WhatsApp.
+              </p>
+            `,
+            icon: "success",
+            showCancelButton: false,
+            confirmButtonText: "Ok, continuar",
+            confirmButtonColor: "#3b82f6",
+          });
         }
       }
-
       setModalFechamentoAberto(false);
       setDadosModal({});
       setNumeroOSParaBuscar("");
@@ -481,6 +498,9 @@ export default function Home() {
       .slice(0, 10);
   };
 
+  const isAdmin = user?.funcoes?.includes("ADMIN");
+  const isExecutor = user?.funcoes?.includes("EXECUTOR");
+  const isSolicitanteLogado = user?.funcoes?.includes("SOLICITANTE");
   const fieldsAbertura = [
     {
       name: "setor",
@@ -491,7 +511,7 @@ export default function Home() {
     {
       name: "solicitante",
       label: "Solicitante",
-      type: "select",
+      type: isAdmin ? "select" : "readonly",
       options: (opcoes.solicitantes || []).map((s) => ({ label: s, value: s })),
     },
     {
@@ -514,9 +534,11 @@ export default function Home() {
     },
     { name: "arquivoAbertura", label: "Anexar Foto", type: "file" },
   ];
-  const isAdmin = user?.funcoes?.includes("ADMIN");
-  const isExecutor = user?.funcoes?.includes("EXECUTOR");
-  const isSolicitanteLogado = user?.funcoes?.includes("SOLICITANTE");
+  useEffect(() => {
+    if (isModalOSOpen && !dadosModal.solicitante) {
+      setDadosModal((prev) => ({ ...prev, solicitante: user?.nome }));
+    }
+  }, [isModalOSOpen, user]);
 
   const isDonoDaOS =
     user?.nome?.toUpperCase().trim() ===
@@ -823,7 +845,6 @@ export default function Home() {
                 Cronograma de Manutenção Frequente
               </S.StatusBadge>
 
-              {/* Botão posicionado no topo da seção ou abaixo do grid */}
               <button
                 onClick={() => setIsModalFrequenteOpen(true)}
                 style={{

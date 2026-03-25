@@ -15,6 +15,7 @@ import {
   Pie,
   Cell,
   Legend,
+  LabelList,
 } from "recharts";
 import {
   ClipboardList,
@@ -37,7 +38,12 @@ const DashboardOS = () => {
     },
     placeholderData: (previousData) => previousData,
   });
-
+  const formatarTempo = (minutos) => {
+    if (minutos < 60) return `${minutos}min`;
+    const horas = Math.floor(minutos / 60);
+    const minRestantes = minutos % 60;
+    return `${horas}h ${minRestantes}m`;
+  };
   const stats = useMemo(() => {
     const qtdParaFiltrar = limite > 0 ? limite : 1;
 
@@ -113,36 +119,65 @@ const DashboardOS = () => {
     const dadosBarras = Object.keys(setoresMap)
       .map((name) => ({ name, quantidade: setoresMap[name] }))
       .sort((a, b) => b.quantidade - a.quantidade);
-
-    const prepararDadosGrafico = (ordens) => {
+    const prepararDadosGrafico = (ordensParaFiltrar) => {
       const dados = {};
 
-      ordens.forEach((os) => {
+      console.log("--- DEBUG DASHBOARD EASY ICE ---");
+      console.log(
+        "Total de OS recebidas para o gráfico:",
+        ordensParaFiltrar.length
+      );
+
+      ordensParaFiltrar.forEach((os) => {
+        // Filtramos apenas as que têm as duas datas para não sujar o log
         if (os.dataParaConcluir && os.dataFechamento) {
-          const dataPronto = new Date(os.dataParaConcluir);
-          const dataFim = new Date(os.dataFechamento);
+          const inicio = new Date(os.dataParaConcluir);
+          const fim = new Date(os.dataFechamento);
 
-          const diffDias = (dataFim - dataPronto) / (1000 * 60 * 60 * 24);
+          // Calculando a diferença bruta
+          const diffMs = fim.getTime() - inicio.getTime();
+          const diffMinutos = Math.floor(diffMs / 60000);
 
-          if (!dados[os.solicitante]) {
-            dados[os.solicitante] = {
-              nome: os.solicitante,
-              totalDias: 0,
-              qtd: 0,
-            };
+          // LOG INDIVIDUAL POR OS
+          console.log(`OS #${os.numeroOS} | Solicitante: ${os.solicitante}`);
+          console.log(
+            `  > Pronto em: ${
+              os.dataParaConcluir
+            } (Objeto: ${inicio.toISOString()})`
+          );
+          console.log(
+            `  > Fechado em: ${
+              os.dataFechamento
+            } (Objeto: ${fim.toISOString()})`
+          );
+          console.log(
+            `  > Diferença Calculada: ${diffMinutos} minutos (${(
+              diffMinutos / 60
+            ).toFixed(2)} horas)`
+          );
+
+          const nome = os.solicitante
+            ? os.solicitante.toString().toUpperCase().trim()
+            : "OUTROS";
+
+          if (!dados[nome]) {
+            dados[nome] = { totalMinutos: 0, qtd: 0 };
           }
 
-          dados[os.solicitante].totalDias += diffDias;
-          dados[os.solicitante].qtd += 1;
+          dados[nome].totalMinutos += diffMinutos;
+          dados[nome].qtd += 1;
         }
       });
 
-      return Object.values(dados)
-        .map((item) => ({
-          name: item.nome,
-          media: parseFloat((item.totalDias / item.qtd).toFixed(1)),
-        }))
-        .sort((a, b) => b.media - a.media);
+      const resultadoFinal = Object.values(dados).map((item, index) => ({
+        name: Object.keys(dados)[index],
+        media: Math.round(item.totalMinutos / item.qtd),
+      }));
+
+      console.log("Resultado Final para o Gráfico:", resultadoFinal);
+      console.log("--------------------------------");
+
+      return resultadoFinal.sort((a, b) => b.media - a.media);
     };
 
     return {
@@ -155,7 +190,7 @@ const DashboardOS = () => {
       dadosPrioridade,
       rankingExecutores,
       rankingSolicitantes,
-      dadosAprovacao: prepararDadosGrafico(ordens),
+      dadosAprovacao: prepararDadosGrafico(ultimasOrdens),
     };
   }, [ordens]);
 
@@ -285,10 +320,9 @@ const DashboardOS = () => {
                 marginBottom: "20px",
               }}
             >
-              <h3>Tempo Médio para Aprovação Final (por Solicitante)</h3>
+              <h3>Tempo Médio para Aprovação Final</h3>
               <span style={{ fontSize: "12px", color: "#71717a" }}>
-                Métrica: Dias entre o término do técnico e o aceite do
-                solicitante
+                Métrica: Tempo decorrido entre o término técnico e o aceite
               </span>
             </div>
 
@@ -296,14 +330,16 @@ const DashboardOS = () => {
               <BarChart
                 data={stats.dadosAprovacao}
                 layout="vertical"
-                margin={{ left: 40, right: 40 }}
+                margin={{ left: 40, right: 80 }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="#27272a"
                   horizontal={false}
                 />
-                <XAxis type="number" stroke="#a1a1aa" fontSize={12} unit=" d" />
+
+                <XAxis type="number" hide />
+
                 <YAxis
                   dataKey="name"
                   type="category"
@@ -311,21 +347,50 @@ const DashboardOS = () => {
                   fontSize={12}
                   width={120}
                 />
+
                 <Tooltip
                   cursor={{ fill: "#27272a" }}
                   contentStyle={{
                     backgroundColor: "#18181b",
                     border: "1px solid #3f3f46",
+                    borderRadius: "8px",
+                    boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.5)",
                   }}
+                  itemStyle={{
+                    color: "#fafafa",
+                    fontSize: "12px",
+                    fontWeight: "500",
+                  }}
+                  labelStyle={{
+                    color: "#a1a1aa",
+                    marginBottom: "4px",
+                    fontWeight: "bold",
+                  }}
+                  formatter={(value) => [formatarTempo(value), "Média"]}
                 />
+
                 <Bar dataKey="media" radius={[0, 4, 4, 0]} barSize={20}>
+                  <LabelList
+                    dataKey="media"
+                    position="right"
+                    content={(props) => (
+                      <text
+                        x={props.x + props.width + 5}
+                        y={props.y + props.height / 2 + 4}
+                        fill="#a1a1aa"
+                        fontSize={11}
+                      >
+                        {formatarTempo(props.value)}
+                      </text>
+                    )}
+                  />
                   {stats.dadosAprovacao.map((entry, index) => (
                     <Cell
                       key={`cell-${index}`}
                       fill={
-                        entry.media > 2
+                        entry.media > 240
                           ? "#ef4444"
-                          : entry.media > 1
+                          : entry.media > 60
                           ? "#f59e0b"
                           : "#10b981"
                       }

@@ -39,7 +39,7 @@ export const TabelaWrapper = styled.div`
 
 export const TabelaStyled = styled.table`
   width: 100%;
-  min-width: 4000px;
+  min-width: 4800px;
   border-collapse: collapse;
   background: #09090b;
 `;
@@ -55,7 +55,7 @@ export const Th = styled.th`
   background: #09090b;
   position: sticky;
   top: 0;
-  z-index: 20; /* Garantir que o header fique acima de tudo */
+  z-index: 20;
 `;
 
 export const Td = styled.td`
@@ -66,7 +66,6 @@ export const Td = styled.td`
   color: #e4e4e7;
   vertical-align: middle;
   text-align: center;
-  height: 60px;
   box-sizing: border-box;
 `;
 
@@ -76,8 +75,8 @@ export const TdSelect = styled.td`
   border-right: 1px solid #1f1f23;
   width: ${(props) => props.width || "auto"};
   vertical-align: middle;
-  position: relative; /* Necessário para o Popover */
-  overflow: visible !important; /* Permite que o Popover apareça fora da célula */
+  position: relative;
+  overflow: visible !important;
 `;
 
 export const TdTexto = styled(TdSelect)`
@@ -86,7 +85,7 @@ export const TdTexto = styled(TdSelect)`
 
 export const EditableTextarea = styled.textarea`
   width: 100%;
-  height: 40px;
+  height: 60px;
   background: transparent;
   border: none;
   color: #e4e4e7;

@@ -20,16 +20,14 @@ const ModalBase = ({
   const [campoAberto, setCampoAberto] = useState(null);
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
   const navigate = useNavigate();
-  // Corrigido: triggerRefs agora mapeia as refs dos elementos
   const triggerRefs = useRef({});
 
   const handleAbrirSeletor = (fieldName) => {
-    if (isLoading) return; // Não abre se estiver processando
+    if (isLoading) return;
 
     if (campoAberto === fieldName) {
       setCampoAberto(null);
     } else {
-      // Usando a ref capturada no elemento
       const element = triggerRefs.current[fieldName];
       if (element) {
         const rect = element.getBoundingClientRect();
@@ -61,7 +59,6 @@ const ModalBase = ({
   };
 
   return (
-    // Se estiver carregando, clica no fundo não fecha o modal
     <S.Overlay onClick={isLoading ? null : onClose}>
       <S.ModalContainer onClick={(e) => e.stopPropagation()}>
         <S.ModalHeader>
@@ -73,7 +70,6 @@ const ModalBase = ({
               </S.SubtitleBox>
             )}
           </div>
-          {/* Botão X desabilitado no loading */}
           <button onClick={onClose} disabled={isLoading}>
             &times;
           </button>
@@ -82,7 +78,6 @@ const ModalBase = ({
         <S.ModalBody>
           {fields.map((field) => (
             <S.InputGroup key={field.name}>
-              {/* Esconde a label padrão se for do tipo bloqueio para não poluir */}
               {field.type !== "bloqueio" && <label>{field.label}</label>}
 
               {field.type === "bloqueio" ? (
@@ -148,6 +143,8 @@ const ModalBase = ({
                       document.body
                     )}
                 </div>
+              ) : field.type === "readonly" ? (
+                <S.ReadOnlyField>{data[field.name] || "-"}</S.ReadOnlyField>
               ) : field.type === "textarea" ? (
                 <textarea
                   disabled={isLoading}

@@ -8,7 +8,7 @@ export const Container = styled.div`
 
 export const Content = styled.div`
   padding: 80px 40px 40px;
-  max-width: 900px; /* Aumentado levemente para acomodar melhor a tabela expandida */
+  max-width: 1000px;
   margin: 0 auto;
 
   @media (max-width: 768px) {
@@ -382,14 +382,14 @@ export const HistoryCard = styled.div`
   .card-content {
     display: flex;
     flex-direction: column;
-    gap: 8px; 
+    gap: 8px;
 
     p {
       font-size: 13px;
       margin: 0;
       color: #e4e4e7;
       display: flex;
-      justify-content: space-between; 
+      justify-content: space-between;
 
       strong {
         color: #71717a;
@@ -400,7 +400,7 @@ export const HistoryCard = styled.div`
 
   .card-dates {
     display: flex;
-    flex-direction: column; 
+    flex-direction: column;
     gap: 4px;
     margin-top: 12px;
     padding-top: 10px;
@@ -417,7 +417,7 @@ export const HistoryCard = styled.div`
   .card-footer {
     margin-top: 15px;
     display: flex;
-    justify-content: stretch; 
+    justify-content: stretch;
 
     button {
       width: 100%;
@@ -522,5 +522,35 @@ export const ModalContent = styled.div`
       opacity: 0.5;
       cursor: not-allowed;
     }
+  }
+`;
+export const BotaoWhatsAppContainer = styled.button`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  background: rgba(37, 211, 102, 0.1);
+  border: 1px solid rgba(37, 211, 102, 0.2);
+  border-radius: 50%;
+  color: #25d366;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+
+  margin: 0 auto;
+  @media (max-width: 768px) {
+    width: 100%;
+    border-radius: 10px;
+  }
+
+  &:hover {
+    background: #25d366;
+    color: #fff;
+    transform: scale(1.1);
+    box-shadow: 0 0 10px rgba(37, 211, 102, 0.4);
+  }
+
+  svg {
+    flex-shrink: 0;
   }
 `;

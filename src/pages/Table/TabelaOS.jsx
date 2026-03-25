@@ -557,9 +557,13 @@ const TabelaOS = () => {
                 {colunasVisiveis.includes(IDS_COLUNAS.NUMERO) && (
                   <S.Th style={{ width: "100px" }}>Nº OS</S.Th>
                 )}
-                {colunasVisiveis.includes(IDS_COLUNAS.ABERTURA) && (
-                  <S.Th style={{ width: "120px" }}>Abertura</S.Th>
+                {colunasVisiveis.includes(IDS_COLUNAS.STATUS) && (
+                  <S.Th style={{ width: "250px" }}>Status</S.Th>
                 )}
+                {colunasVisiveis.includes(IDS_COLUNAS.DESCRICAO) && (
+                  <S.Th style={{ width: "500px" }}>Descrição</S.Th>
+                )}
+
                 {colunasVisiveis.includes(IDS_COLUNAS.SETOR) && (
                   <S.Th style={{ width: "200px" }}>Setor</S.Th>
                 )}
@@ -572,12 +576,7 @@ const TabelaOS = () => {
                 {colunasVisiveis.includes(IDS_COLUNAS.EQUIPAMENTO) && (
                   <S.Th style={{ width: "200px" }}>Equipamento</S.Th>
                 )}
-                {colunasVisiveis.includes(IDS_COLUNAS.DESCRICAO) && (
-                  <S.Th style={{ width: "450px" }}>Descrição</S.Th>
-                )}
-                {colunasVisiveis.includes(IDS_COLUNAS.STATUS) && (
-                  <S.Th style={{ width: "250px" }}>Status</S.Th>
-                )}
+
                 {colunasVisiveis.includes(IDS_COLUNAS.PRIORIDADE) && (
                   <S.Th style={{ width: "160px" }}>Prioridade</S.Th>
                 )}
@@ -585,9 +584,12 @@ const TabelaOS = () => {
                   <S.Th style={{ width: "80px" }}>Foto</S.Th>
                 )}
                 {colunasVisiveis.includes(IDS_COLUNAS.OBS) && (
-                  <S.Th style={{ width: "400px" }}>
+                  <S.Th style={{ width: "500px" }}>
                     Obs. Técnica (Andamento)
                   </S.Th>
+                )}
+                {colunasVisiveis.includes(IDS_COLUNAS.ABERTURA) && (
+                  <S.Th style={{ width: "120px" }}> Data de Abertura</S.Th>
                 )}
                 {colunasVisiveis.includes(IDS_COLUNAS.DATA_PREVISTA) && (
                   <S.Th style={{ width: "120px" }}>
@@ -595,13 +597,13 @@ const TabelaOS = () => {
                   </S.Th>
                 )}
                 {colunasVisiveis.includes(IDS_COLUNAS.DESC_FECHAMENTO) && (
-                  <S.Th style={{ width: "400px" }}>Descrição Fechamento</S.Th>
+                  <S.Th style={{ width: "500px" }}>Descrição Fechamento</S.Th>
                 )}
                 {colunasVisiveis.includes(IDS_COLUNAS.FECHAMENTO) && (
                   <S.Th style={{ width: "120px" }}>Fechamento</S.Th>
                 )}
                 {colunasVisiveis.includes(IDS_COLUNAS.PECAS) && (
-                  <S.Th style={{ width: "200px" }}>Peças</S.Th>
+                  <S.Th style={{ width: "500px" }}>Peças</S.Th>
                 )}
                 {colunasVisiveis.includes(IDS_COLUNAS.VALOR) && (
                   <S.Th style={{ width: "120px" }}>Valor R$</S.Th>
@@ -635,11 +637,60 @@ const TabelaOS = () => {
                         #{os.numeroOS}
                       </S.Td>
                     )}
-                    {colunasVisiveis.includes(IDS_COLUNAS.ABERTURA) && (
-                      <S.Td style={{ color: "#52525b" }}>
-                        {new Date(os.createdAt).toLocaleDateString()}
-                      </S.Td>
+                    {colunasVisiveis.includes(IDS_COLUNAS.STATUS) && (
+                      <S.TdSelect
+                        disabled={processando}
+                        className="seletor-container"
+                      >
+                        <div
+                          onClick={() =>
+                            setPopoverAberto({ id: os._id, field: "situacao" })
+                          }
+                          style={{
+                            cursor: "pointer",
+                            padding: "6px",
+                            background: sStyles.bg,
+                            color: sStyles.text,
+                            borderRadius: "4px",
+                            fontWeight: "600",
+                          }}
+                        >
+                          {os.situacao}
+                        </div>
+                        {popoverAberto?.id === os._id &&
+                          popoverAberto?.field === "situacao" && (
+                            <SeletorGrade
+                              opcoes={[
+                                "EM ABERTO",
+                                "EM PROCESSO",
+                                "CONCLUÍDO",
+                                "PRONTO PARA FINALIZAÇÃO",
+                              ]}
+                              valorAtual={os.situacao}
+                              aoSelecionar={(v) => {
+                                handleUpdate(os._id, "situacao", v);
+                              }}
+                              onClose={() => setPopoverAberto(null)}
+                            />
+                          )}
+                      </S.TdSelect>
                     )}
+                    {colunasVisiveis.includes(IDS_COLUNAS.DESCRICAO) && (
+                      <S.TdTexto>
+                        <S.EditableTextarea
+                          disabled={processando}
+                          defaultValue={os.descricaoAbertura}
+                          onBlur={(e) =>
+                            handleUpdate(
+                              os._id,
+                              "descricaoAbertura",
+                              e.target.value
+                            )
+                          }
+                        />
+                      </S.TdTexto>
+                    )}
+
                     {colunasVisiveis.includes(IDS_COLUNAS.SETOR) && (
                       <S.TdSelect
                         disabled={processando}
@@ -766,59 +817,7 @@ const TabelaOS = () => {
                         />
                       </S.TdTexto>
                     )}
-                    {colunasVisiveis.includes(IDS_COLUNAS.DESCRICAO) && (
-                      <S.TdTexto>
-                        <S.EditableTextarea
-                          disabled={processando}
-                          defaultValue={os.descricaoAbertura}
-                          onBlur={(e) =>
-                            handleUpdate(
-                              os._id,
-                              "descricaoAbertura",
-                              e.target.value
-                            )
-                          }
-                        />
-                      </S.TdTexto>
-                    )}
-                    {colunasVisiveis.includes(IDS_COLUNAS.STATUS) && (
-                      <S.TdSelect
-                        disabled={processando}
-                        className="seletor-container"
-                      >
-                        <div
-                          onClick={() =>
-                            setPopoverAberto({ id: os._id, field: "situacao" })
-                          }
-                          style={{
-                            cursor: "pointer",
-                            padding: "6px",
-                            background: sStyles.bg,
-                            color: sStyles.text,
-                            borderRadius: "4px",
-                            fontWeight: "600",
-                          }}
-                        >
-                          {os.situacao}
-                        </div>
-                        {popoverAberto?.id === os._id &&
-                          popoverAberto?.field === "situacao" && (
-                            <SeletorGrade
-                              opcoes={[
-                                "EM ABERTO",
-                                "EM PROCESSO",
-                                "CONCLUÍDO",
-                                "PRONTO PARA FINALIZAR",
-                              ]}
-                              valorAtual={os.situacao}
-                              aoSelecionar={(v) => {
-                                handleUpdate(os._id, "situacao", v);
-                              }}
-                              onClose={() => setPopoverAberto(null)}
-                            />
-                          )}
-                      </S.TdSelect>
-                    )}
+
                     {colunasVisiveis.includes(IDS_COLUNAS.PRIORIDADE) && (
                       <S.TdSelect
                         disabled={processando}
@@ -897,6 +896,11 @@ const TabelaOS = () => {
                           }
                         />
                       </S.TdTexto>
+                    )}
+                    {colunasVisiveis.includes(IDS_COLUNAS.ABERTURA) && (
+                      <S.Td style={{ color: "#52525b" }}>
+                        {new Date(os.createdAt).toLocaleDateString()}
+                      </S.Td>
                     )}
                     {colunasVisiveis.includes(IDS_COLUNAS.DATA_PREVISTA) && (
                       <S.Td>
@@ -1042,39 +1046,84 @@ const TabelaOS = () => {
                       <S.Td>
                         {os.dataParaConcluir ? (
                           (() => {
+                            const dataFechamento = new Date(
+                              os.dataFechamento || os.updatedAt
+                            );
+                            const dataAbertura = new Date(os.createdAt);
                             const dataPronto = new Date(os.dataParaConcluir);
                             const agora = new Date();
 
-                            const diffHoras =
-                              Math.abs(agora - dataPronto) / (1000 * 60 * 60);
+                            const isConcluido = os.situacao === "CONCLUÍDO";
+
+                            const diffMS = isConcluido
+                              ? Math.abs(dataFechamento - dataPronto)
+                              : Math.abs(agora - dataPronto);
+
+                            const diffHoras = diffMS / (1000 * 60 * 60);
+                            const diffDias = Math.floor(diffHoras / 24);
 
                             const aguardandoMuito =
-                              diffHoras > 24 &&
-                              os.situacao === "PRONTO PARA FINALIZAR";
+                              !isConcluido && diffHoras > 24;
+                            const corStatus = isConcluido
+                              ? "#3b82f6"
+                              : aguardandoMuito
+                              ? "#ef4444"
+                              : "#22c55e";
+
+                            let tempoTexto = "";
+                            if (diffDias > 0) {
+                              tempoTexto = `${diffDias}d ${Math.floor(
+                                diffHoras % 24
+                              )}h`;
+                            } else {
+                              tempoTexto = `${Math.floor(
+                                diffHoras
+                              )}h ${Math.floor(
+                                (diffMS / (1000 * 60)) % 60
+                              )}min`;
+                            }
 
                             return (
                               <div
                                 style={{
-                                  color: aguardandoMuito
-                                    ? "#ef4444"
-                                    : "#22c55e",
+                                  color: corStatus,
                                   fontWeight: "600",
                                   display: "flex",
                                   flexDirection: "column",
-                                  gap: "2px",
+                                  fontSize: "12px",
                                 }}
+                                title={`Pronto em: ${dataPronto.toLocaleString(
+                                  "pt-BR"
+                                )}`}
                               >
-                                {dataPronto.toLocaleDateString("pt-BR")}
-                                {aguardandoMuito && (
+                                <span>
+                                  {isConcluido
+                                    ? `Executado em ${tempoTexto}`
+                                    : `Há ${tempoTexto}`}
+                                </span>
+
+                                {os.situacao === "PRONTO PARA FINALIZAÇÃO" && (
                                   <span
                                     style={{
                                       fontSize: "9px",
-                                      color: "#ef4444",
+                                      opacity: 0.8,
                                       fontWeight: "800",
                                     }}
                                   >
-                                    ⏳ AGUARDANDO SOLICITANTE (
-                                    {Math.floor(diffHoras)}h)
+                                    {aguardandoMuito
+                                      ? "⚠️ COBRAR CONFERÊNCIA"
+                                      : "⏳ AGUARDANDO SOLICITANTE"}
+                                  </span>
+                                )}
+
+                                {isConcluido && (
+                                  <span
+                                    style={{ fontSize: "9px", opacity: 0.7 }}
+                                  >
+                                    Finalizado em{" "}
+                                    {new Date(
+                                      os.dataFechamento || os.updatedAt
+                                    ).toLocaleDateString()}
                                   </span>
                                 )}
                               </div>

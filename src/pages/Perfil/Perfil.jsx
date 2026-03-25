@@ -15,6 +15,8 @@ import {
   Download,
   Filter,
   EyeOff,
+  MessageCircle,
+  Phone,
 } from "lucide-react";
 import { useUser } from "../../hooks/useUser.js";
 import { useOS } from "../../hooks/useOS.js";
@@ -48,7 +50,6 @@ const Perfil = () => {
 
   const filtrosAPI = useMemo(
     () => ({
-      busca: user?.nome,
       limit: 1000,
       status: "CONCLUÍDO",
     }),
@@ -78,15 +79,19 @@ const Perfil = () => {
     };
   }, [ordens]);
   const historicoFiltrado = useMemo(() => {
-    let base = ordens.filter((os) => {
-      const nomeUser = user?.nome?.toUpperCase().trim();
-      const situacao = os.situacao?.toUpperCase().trim();
+    if (!ordens || !user?.nome) return [];
 
-      return (
-        situacao === "CONCLUÍDO" &&
-        (os.solicitante?.toUpperCase().trim() === nomeUser ||
-          os.executor?.toUpperCase().trim() === nomeUser)
-      );
+    const nomeUser = user.nome.toUpperCase().trim();
+
+    let base = ordens.filter((os) => {
+      const situacao = os.situacao?.toUpperCase().trim();
+      const nomeSolicitante = os.solicitante?.toUpperCase().trim() || "";
+      const nomeExecutor = os.executor?.toUpperCase().trim() || "";
+
+      const ehDonoDaOS =
+        nomeSolicitante === nomeUser || nomeExecutor === nomeUser;
+
+      return situacao === "CONCLUÍDO" && ehDonoDaOS;
     });
     if (buscaEquipamento.trim()) {
       base = base.filter(
@@ -111,7 +116,6 @@ const Perfil = () => {
       base = base.filter((os) =>
         os.numeroOS?.toString().includes(filtros.numeroOS)
       );
-
     return base.sort(
       (a, b) =>
         new Date(b.dataFechamento || b.updatedAt) -
@@ -128,7 +132,11 @@ const Perfil = () => {
       return { ...prev, [categoria]: novaLista };
     });
   };
-
+  const formatPhone = (phone) => {
+    if (!phone) return "";
+    const cleanPhone = phone.replace(/^55/, "");
+    return cleanPhone.replace(/^(\d{2})(\d{1})(\d{4})(\d{4})$/, "($1) $2$3-$4");
+  };
   const exportarParaExcel = () => {
     const dadosParaExportar = historicoFiltrado.map((os) => ({
       "Nº OS": os.numeroOS,
@@ -205,7 +213,39 @@ const Perfil = () => {
       </>
     );
   };
+  const handleReenviarWpp = async (os) => {
+    const dataFormatada = os.dataFechamento
+      ? new Date(os.dataFechamento).toLocaleDateString("pt-BR")
+      : "Não fornecida";
+    const textoWpp =
+      `✅ *ORDEM DE SERVIÇO FINALIZADA - #${os.numeroOS}* ✅\n\n` +
+      `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
+      `----------------------------------\n` +
+      `🛠️ *EXECUTOR:* ${os.executor}\n` +
+      `👤 *SOLICITANTE:* ${os.solicitante}\n` +
+      `📦 *PEÇAS UTILIZADAS:* ${os.pecasUtilizadas || "Nenhuma"}\n\n` +
+      `📝 *RELATÓRIO TÉCNICO:* \n${
+        os.descricaoFechamento || "Serviço concluído conforme solicitado."
+      }\n` +
+      `----------------------------------` +
+      (os.arquivoFechamento
+        ? `\n🖼️ *Link da Foto:* ${os.arquivoFechamento}`
+        : "") +
+      `\n\n📅 *FINALIZADA EM:* ${dataFormatada}`;
+    if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      try {
+        await navigator.share({ text: textoWpp });
+        return;
+      } catch (err) {
+        console.log("Erro no share, tentando link direto...");
+      }
+    }
 
+    const url = `https://web.whatsapp.com/send?text=${encodeURIComponent(
+      textoWpp
+    )}`;
+    window.open(url, "_blank");
+  };
   return (
     <S.Container>
       <MenuGlobal />
@@ -232,6 +272,15 @@ const Perfil = () => {
               <div>
                 <label>E-mail</label>
                 <p>{formatEmail(user?.email)}</p>
+              </div>
+            </S.InfoItem>
+            <S.InfoItem>
+              <div className="icon">
+                <Phone size={20} />
+              </div>
+              <div>
+                <label>Celular</label>
+                <p>{formatPhone(user?.whatsapp)}</p>
               </div>
             </S.InfoItem>
             <S.InfoItem>
@@ -293,13 +342,6 @@ const Perfil = () => {
               </S.SearchWrapper>
 
               <S.FilterButton
-                onClick={() => setIsFiltroOpen(!isFiltroOpen)}
-                $active={isFiltroOpen || filtros.situacao.length > 0}
-              >
-                <Filter size={18} /> Filtros
-              </S.FilterButton>
-
-              <S.FilterButton
                 onClick={exportarParaExcel}
                 style={{ color: "#22c55e" }}
               >
@@ -307,27 +349,6 @@ const Perfil = () => {
               </S.FilterButton>
             </div>
           </S.HistoryHeaderGroup>
-          <div style={{ position: "relative" }}>
-            {isFiltroOpen && (
-              <FiltroAvancado
-                opcoes={opcoesGeradasNoFront}
-                filtros={filtros}
-                setFiltros={setFiltros}
-                toggleFiltro={toggleFiltro}
-                onClose={() => setIsFiltroOpen(false)}
-                camposVisiveis={[
-                  "setor",
-                  "prioridade",
-                  ...(user?.funcoes?.includes("EXECUTOR")
-                    ? ["solicitante"]
-                    : []),
-                  ...(user?.funcoes?.includes("SOLICITANTE")
-                    ? ["executor"]
-                    : []),
-                ]}
-              />
-            )}
-          </div>
           {isLoading ? (
             <S.EmptyHistory>Carregando histórico...</S.EmptyHistory>
           ) : historicoFiltrado.length > 0 ? (
@@ -344,6 +365,7 @@ const Perfil = () => {
                       <th>Equipamento / Peças</th>
                       <th>Setor</th>
                       <th>Custos</th>
+                      <th>WhatsApp</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -410,6 +432,13 @@ const Perfil = () => {
                                 </strong>
                               </p>
                             </div>
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <S.BotaoWhatsAppContainer
+                              onClick={() => handleReenviarWpp(os)}
+                            >
+                              <MessageCircle size={20} />
+                            </S.BotaoWhatsAppContainer>
                           </td>
                         </tr>
                       );
@@ -482,6 +511,14 @@ const Perfil = () => {
                             <Eye size={14} /> Foto de Fechamento
                           </S.ViewPhotoButton>
                         )}
+                      </div>
+                      <div className="card-dates">
+                        <S.BotaoWhatsAppContainer
+                          onClick={() => handleReenviarWpp(os)}
+                        >
+                          <MessageCircle size={18} />
+                          &nbsp;Enviar OS via WhatsApp
+                        </S.BotaoWhatsAppContainer>
                       </div>
                     </S.HistoryCard>
                   );

@@ -33,8 +33,8 @@ const handleReenviarWpp = async (os) => {
     ? `\n🖼️ *Link da Foto:* ${os.arquivoAbertura}`
     : "\n🖼️ *Foto:* Não anexada";
 
-  const texto =
-    `📢 *ORDEM DE SERVIÇO - #${os.numeroOS}* \n\n` +
+  const texto = (
+    `📢 *ORDEM DE SERVIÇO - #${os.numeroOS}* \n` +
     `🔥 *PRIORIDADE:* ${prioridadeCurta}\n` +
     `----------------------------------\n` +
     `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
@@ -43,32 +43,27 @@ const handleReenviarWpp = async (os) => {
     `🛠️ *EXECUTOR:* ${os.executor || "A DEFINIR"}\n` +
     `📝 *PROBLEMA:* ${os.descricaoAbertura}\n` +
     `📅 *ABERTA EM:* ${new Date(os.createdAt).toLocaleDateString()}\n` +
-    `🔧 *STATUS:* ${os.situacao?.toUpperCase()}`;
-  `----------------------------------\n` +
+    `🔧 *STATUS:* ${os.situacao?.toUpperCase()}\n` +
+    `----------------------------------` +
     linkFoto +
     `\n\n` +
     `📅 *DATA:* ${new Date().toLocaleDateString()} às ${new Date().toLocaleTimeString(
       [],
       { hour: "2-digit", minute: "2-digit" }
-    )}`;
-  if (navigator.share) {
+    )}`
+  ).trim();
+
+  if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
     try {
-      await navigator.share({
-        text: texto,
-      });
-      console.log("Compartilhamento aberto com sucesso");
+      await navigator.share({ text: texto });
+      return;
     } catch (err) {
-      window.open(
-        `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`,
-        "_blank"
-      );
+      console.log("Erro no share, tentando link direto...");
     }
-  } else {
-    window.open(
-      `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`,
-      "_blank"
-    );
   }
+
+  const url = `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+  window.open(url, "_blank");
 };
 const ModalExecutor = ({
   isOpen,

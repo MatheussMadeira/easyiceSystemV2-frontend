@@ -271,3 +271,15 @@ export const ContainerBloqueio = styled.div`
     }
   }
 `;
+export const ReadOnlyField = styled.div`
+  background: #1f1f23;
+  color: #a1a1aa;
+  padding: 10px 15px;
+  border-radius: 8px;
+  border: 1px solid #27272a;
+  font-size: 14px;
+  cursor: not-allowed;
+  display: flex;
+  align-items: center;
+  height: 20px;
+`;

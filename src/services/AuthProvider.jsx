@@ -8,7 +8,6 @@ export const AuthProvider = ({ children }) => {
   const [loadingAuth, setLoadingAuth] = useState(true);
 
   useEffect(() => {
-    // Busca os dados salvos ao iniciar o App
     const loadStorageData = () => {
       const savedUser = localStorage.getItem("@EasyIce:user");
       const token = localStorage.getItem("@EasyIce:token");
@@ -17,7 +16,6 @@ export const AuthProvider = ({ children }) => {
         try {
           const parsedUser = JSON.parse(savedUser);
           setUser(parsedUser);
-          // Configura o token nas requisições da API
           api.defaults.headers.Authorization = `Bearer ${token}`;
         } catch (error) {
           console.error("Erro ao carregar storage", error);
@@ -46,7 +44,11 @@ export const AuthProvider = ({ children }) => {
       throw error;
     }
   };
-
+  const updateUser = (newData) => {
+    const updatedUser = { ...user, ...newData };
+    setUser(updatedUser);
+    localStorage.setItem("@EasyIce:user", JSON.stringify(updatedUser));
+  };
   const logout = () => {
     localStorage.removeItem("@EasyIce:token");
     localStorage.removeItem("@EasyIce:user");
@@ -61,6 +63,7 @@ export const AuthProvider = ({ children }) => {
         user,
         login,
         logout,
+        updateUser,
         loadingAuth,
       }}
     >

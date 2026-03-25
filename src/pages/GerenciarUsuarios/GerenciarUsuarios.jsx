@@ -4,7 +4,7 @@ import * as S from "./styles.js";
 import ModalBase from "../../components/Modal/ModalBase";
 import MenuGlobal from "../../components/MenuHamburguer/menu.jsx";
 import Swal from "sweetalert2";
-
+import { Mail,Phone } from "lucide-react";
 const GerenciarUsuarios = () => {
   const { usuarios, createUser, updateUser, deleteUser, isLoading } = useUser();
   const [busca, setBusca] = useState("");
@@ -14,8 +14,9 @@ const GerenciarUsuarios = () => {
   const [dadosForm, setDadosForm] = useState({
     nome: "",
     email: "",
-    password: "", // Campo inicializado
+    password: "",
     funcoes: "",
+    whatsapp: "",
   });
 
   const swalConfig = {
@@ -42,14 +43,14 @@ const GerenciarUsuarios = () => {
     setDadosForm({
       nome: u.nome,
       email: u.email,
-      password: "", // Limpa o campo de senha ao editar
+      password: "",
       funcoes: u.funcoes.join(", "),
+      whatsapp: u.whatsapp || "",
     });
     setModalAberto(true);
   };
 
   const handleSalvar = async () => {
-    // Validação básica
     if (!dadosForm.nome || !dadosForm.email) {
       return Swal.fire({
         ...swalConfig,
@@ -59,7 +60,6 @@ const GerenciarUsuarios = () => {
       });
     }
 
-    // Validação específica de senha: SÓ NO CADASTRO
     if (!usuarioSelecionado && !dadosForm.password) {
       return Swal.fire({
         ...swalConfig,
@@ -75,7 +75,6 @@ const GerenciarUsuarios = () => {
           ? dadosForm.funcoes.split(",").map((f) => f.trim().toUpperCase())
           : [];
 
-      // Criamos o payload. Se for edição, removemos a senha para não enviar campo vazio ao back
       const payload = {
         ...dadosForm,
         funcoes: funcoesArray,
@@ -146,11 +145,10 @@ const GerenciarUsuarios = () => {
     }
   };
 
-  // DEFINIÇÃO DOS CAMPOS DINÂMICOS
   const modalFields = [
     { name: "nome", label: "NOME COMPLETO", type: "text" },
     { name: "email", label: "E-MAIL CORPORATIVO", type: "email" },
-    // A SENHA SÓ APARECE SE NÃO HOUVER USUÁRIO SELECIONADO (MODO CRIAÇÃO)
+    { name: "whatsapp", label: "WHATSAPP (EX: 55319XXXXXXXX)", type: "text" },
     ...(!usuarioSelecionado
       ? [{ name: "password", label: "SENHA DE ACESSO", type: "password" }]
       : []),
@@ -259,9 +257,29 @@ const GerenciarUsuarios = () => {
                   >
                     {u.nome}
                   </h3>
-                  <span style={{ color: "#71717a", fontSize: "13px" }}>
-                    {u.email}
-                  </span>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      paddingTop: "10px",
+                      gap: "10px",
+                    }}
+                  >
+                    <span style={{ color: "#71717a", fontSize: "13px" }}>
+                      {u.email}
+                    </span>
+                    {u.whatsapp && (
+                      <span
+                        style={{
+                          color: "#71717a",
+                          fontSize: "13px",
+                          fontWeight: "600",
+                        }}
+                      >
+                        {u.whatsapp}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               <div
