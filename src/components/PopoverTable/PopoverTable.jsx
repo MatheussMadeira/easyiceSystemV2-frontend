@@ -11,10 +11,15 @@ const SeletorGrade = ({
   acaoEditarUsuario,
   largura,
 }) => {
-  // Função para gerar as iniciais
   const getIniciais = (nome) => {
     if (!nome || typeof nome !== "string") return "?";
+
     const partes = nome.trim().split(" ");
+
+    if (/^\d+/.test(partes[0])) {
+      return partes[0];
+    }
+
     if (partes.length > 1) {
       return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
     }
@@ -38,7 +43,6 @@ const SeletorGrade = ({
               key={`${valorReal}-${index}`}
               $active={valorReal === valorAtual}
             >
-              {/* Container que envolve as iniciais e o nome */}
               <div
                 className="nome-clicavel"
                 onClick={() => aoSelecionar(valorReal)}
@@ -46,7 +50,7 @@ const SeletorGrade = ({
                   display: "flex",
                   alignItems: "center",
                   flex: 1,
-                  gap: "12px", // Espaço entre o círculo e o texto
+                  gap: "12px",
                 }}
               >
                 <div

@@ -272,3 +272,128 @@ export const BotaoTudo = styled.button`
     color: #f59e0b;
   }
 `;
+export const EquipHeader = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+
+  h3 {
+    color: #fafafa;
+    font-size: 16px;
+    margin: 0 0 4px 0;
+  }
+`;
+
+export const EquipSearch = styled.div`
+  input {
+    background: #18181b;
+    border: 1px solid #27272a;
+    border-radius: 8px;
+    padding: 8px 14px;
+    color: #fafafa;
+    font-size: 13px;
+    outline: none;
+    width: 220px;
+    transition: border-color 0.2s;
+    &:focus {
+      border-color: #3b82f6;
+    }
+    &::placeholder {
+      color: #52525b;
+    }
+  }
+`;
+
+export const EquipTableWrapper = styled.div`
+  overflow-y: auto;
+  max-height: 420px;
+  border-radius: 8px;
+  border: 1px solid #27272a;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: #3f3f46;
+    border-radius: 2px;
+  }
+`;
+
+export const EquipTable = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #18181b;
+  }
+
+  th {
+    padding: 10px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #71717a;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #27272a;
+    text-align: left;
+  }
+
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #1c1c1f;
+  }
+`;
+
+export const EquipRow = styled.tr`
+  cursor: pointer;
+  transition: background 0.15s;
+  &:hover {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  &:last-child td {
+    border-bottom: none;
+  }
+`;
+
+export const EquipRank = styled.span`
+  font-size: 12px;
+  font-weight: 700;
+  color: ${({ $top }) => ($top ? "#f59e0b" : "#52525b")};
+`;
+
+export const EquipBadge = styled.span`
+  display: inline-block;
+  background: ${({ $color }) => `${$color}20`};
+  color: ${({ $color }) => $color};
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+`;
+
+export const EquipBar = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  > div {
+    height: 6px;
+    border-radius: 999px;
+    min-width: 2px;
+    max-width: 100px;
+    transition: width 0.3s;
+  }
+
+  span {
+    font-size: 11px;
+    color: #71717a;
+    white-space: nowrap;
+  }
+`;

@@ -1,13 +1,12 @@
 import styled from "styled-components";
 
-// Agora ocupa a tela inteira como fundo da página
 export const LoginWrapper = styled.div`
   position: fixed;
   top: 0;
   left: 0;
   width: 100vw;
   height: 100vh;
-  background-color: #09090b; /* Fundo Zinc-950 igual à Home */
+  background-color: #09090b;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -37,7 +36,7 @@ export const Overlay = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 20000; /* Acima de tudo */
+  z-index: 20000;
   backdrop-filter: blur(12px);
 `;
 
@@ -88,6 +87,7 @@ export const InputGroup = styled.div`
     color: #fafafa;
     outline: none;
     transition: all 0.2s;
+    box-sizing: border-box;
 
     &:focus {
       border-color: #3b82f6;
@@ -99,7 +99,20 @@ export const InputGroup = styled.div`
     }
   }
 `;
-
+export const SystemBadge = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #f59e0b;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 15px;
+  border-radius: 999px;
+  margin-bottom: 25px;
+  letter-spacing: 0.03em;
+`;
 export const BotaoEntrar = styled.button`
   background: #fafafa;
   color: #09090b;
@@ -131,4 +144,41 @@ export const ErrorMsg = styled.span`
   background: rgba(239, 68, 68, 0.1);
   padding: 8px;
   border-radius: 6px;
+`;
+
+export const ForgotLink = styled.button`
+  background: none;
+  border: none;
+  color: #71717a;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: center;
+  width: 100%;
+  margin-top: 8px;
+  transition: color 0.2s;
+  font-family: inherit;
+
+  &:hover {
+    color: #3b82f6;
+    text-decoration: underline;
+  }
+`;
+
+export const ResetTitle = styled.h3`
+  font-size: 18px;
+  font-weight: 600;
+  color: ${({ theme }) => theme.colors?.text || "#fafafa"};
+  margin: 0 0 4px 0;
+  text-align: center;
+`;
+
+export const ResetSubtitle = styled.p`
+  font-size: 13px;
+  color: #71717a;
+  text-align: center;
+  margin: 0 0 16px 0;
+  line-height: 1.5;
+  strong {
+    color: #25d366;
+  }
 `;

@@ -1,8 +1,8 @@
 import styled from "styled-components";
 
 export const Container = styled.div`
-  width: 100%;
-  min-height: 100vh;
+  max-width: 100%;
+  min-height: 95.8vh;
   background: #09090b;
   padding: 20px;
 `;

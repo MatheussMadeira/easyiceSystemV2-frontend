@@ -1,5 +1,9 @@
 import React from "react";
 import * as S from "./styles";
+import { DatePicker, ConfigProvider, theme } from "antd";
+import ptBR from "antd/lib/locale/pt_BR";
+import dayjs from "dayjs";
+import "dayjs/locale/pt-br";
 
 export default function FiltroAvancado({
   opcoes,
@@ -26,7 +30,6 @@ export default function FiltroAvancado({
       ? nome.substring(0, 2).toUpperCase()
       : nome[0].toUpperCase();
   };
-
   const ColunaFiltro = ({ titulo, itens, categoria, comIniciais = false }) => (
     <S.FiltroColuna>
       <h4>{titulo}</h4>
@@ -51,7 +54,7 @@ export default function FiltroAvancado({
       </S.FiltroListaScroll>
     </S.FiltroColuna>
   );
-
+  const { RangePicker } = DatePicker;
   return (
     <>
       <div
@@ -123,11 +126,71 @@ export default function FiltroAvancado({
             gap: "15px",
           }}
         >
+          <S.FiltroColuna>
+            <h4>Período</h4>
+            <ConfigProvider
+              locale={ptBR}
+              theme={{
+                algorithm: theme.darkAlgorithm,
+                token: {
+                  colorPrimary: "#3b82f6",
+                  colorBgContainer: "#18181b",
+                  colorBgElevated: "#1c1c1f",
+                  colorBorder: "#27272a",
+                  colorText: "#fafafa",
+                  colorTextPlaceholder: "#71717a",
+                },
+              }}
+            >
+              <RangePicker
+                placeholder={["Início", "Fim"]}
+                format="DD/MM/YYYY"
+                allowClear
+                value={
+                  filtros.dataInicio
+                    ? [dayjs(filtros.dataInicio), dayjs(filtros.dataFim)]
+                    : null
+                }
+                style={{
+                  width: "100%",
+                  backgroundColor: "#18181b",
+                  border: "1px solid #27272a",
+                }}
+                onChange={(dates) => {
+                  if (dates) {
+                    setFiltros((prev) => ({
+                      ...prev,
+                      dataInicio: dates[0].format("YYYY-MM-DD"),
+                      dataFim: dates[1].format("YYYY-MM-DD"),
+                    }));
+                  } else {
+                    setFiltros((prev) => ({
+                      ...prev,
+                      dataInicio: "",
+                      dataFim: "",
+                    }));
+                  }
+                }}
+              />
+            </ConfigProvider>
+          </S.FiltroColuna>
+          {camposVisiveis.includes("tipo") && (
+            <ColunaFiltro
+              titulo="Tipo de OS"
+              categoria="tipo"
+              itens={opcoes?.tipos || ["PREVENTIVA", "CORRETIVA"]}
+            />
+          )}
           {camposVisiveis.includes("situacao") && (
             <ColunaFiltro
               titulo="Situação"
               categoria="situacao"
-              itens={["EM ABERTO", "EM PROCESSO", "CONCLUÍDO"]}
+              itens={[
+                "EM ABERTO",
+                "EM PROCESSO",
+                "CONCLUÍDO",
+                "PRONTO PARA FINALIZAÇÃO",
+              ]}
               comIniciais
             />
           )}

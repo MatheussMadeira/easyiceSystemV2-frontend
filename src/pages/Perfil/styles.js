@@ -554,3 +554,152 @@ export const BotaoWhatsAppContainer = styled.button`
     flex-shrink: 0;
   }
 `;
+export const BroadcastCard = styled.div`
+  background: #18181b;
+  border: 1px solid #27272a;
+  border-radius: 16px;
+  padding: 24px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`;
+
+export const BroadcastHeader = styled.div`
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #fafafa;
+      margin: 0;
+    }
+  }
+`;
+
+export const BroadcastTip = styled.span`
+  font-size: 12px;
+  color: #71717a;
+
+  code {
+    background: #27272a;
+    color: #25d366;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+`;
+
+export const BroadcastTextarea = styled.textarea`
+  width: 100%;
+  background: #09090b;
+  border: 1px solid #27272a;
+  border-radius: 10px;
+  padding: 14px 16px;
+  color: #fafafa;
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+  line-height: 1.6;
+  box-sizing: border-box;
+  transition: border-color 0.2s;
+
+  &:focus {
+    border-color: #25d366;
+  }
+
+  &::placeholder {
+    color: #3f3f46;
+  }
+`;
+
+export const PreviewToggle = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: #71717a;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: color 0.2s;
+  padding: 0;
+
+  &:hover {
+    color: #fafafa;
+  }
+`;
+
+export const BroadcastPreview = styled.div`
+  background: #09090b;
+  border: 1px solid #25d36630;
+  border-left: 3px solid #25d366;
+  border-radius: 8px;
+  padding: 14px 16px;
+
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #25d366;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  p {
+    font-size: 14px;
+    color: #a1a1aa;
+    margin: 0;
+    white-space: pre-wrap;
+    line-height: 1.6;
+  }
+`;
+
+export const BroadcastFooter = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  .counter {
+    font-size: 12px;
+    color: #52525b;
+  }
+`;
+
+export const BroadcastBtn = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #25d366;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s;
+
+  &:hover:not(:disabled) {
+    background: #1ebe57;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+`;

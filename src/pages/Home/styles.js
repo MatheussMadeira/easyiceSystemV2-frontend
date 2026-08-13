@@ -114,7 +114,40 @@ export const Card = styled.div`
     max-width: 100%;
   }
 `;
+export const ResumoItem = styled.div`
+  flex: 1 1 100px;
+  background: ${(props) => props.color}15;
+  border: 1px solid ${(props) => props.color}40;
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 100px;
+  cursor: pointer;
+  transition: transform 0.2s, border-color 0.2s;
 
+  &:hover {
+    transform: translateY(-2px);
+    border-color: ${(props) => props.color}80;
+  }
+  .count {
+    font-size: 2rem;
+    font-weight: 800;
+    color: ${(props) => props.color};
+    line-height: 1;
+  }
+
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #71717a;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+`;
 export const RankingItem = styled.div`
   display: flex;
   justify-content: space-between;

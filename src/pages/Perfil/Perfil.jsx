@@ -22,12 +22,16 @@ import { useUser } from "../../hooks/useUser.js";
 import { useOS } from "../../hooks/useOS.js";
 import Swal from "sweetalert2";
 import * as XLSX from "xlsx";
-import FiltroAvancado from "../../components/FiltroAvancado/FiltroAvancado.jsx";
+
+import api from "../../services/api.js";
 
 const Perfil = () => {
   const { user } = useAuth();
   const { updatePassword, loading } = useUser();
-
+  const BROADCAST_AUTHORIZED_IDS = [
+    "69b3fcd002dc2effde1d3262",
+    "69af974533e5b863bb83a4d7",
+  ];
   // Estados de Controle
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isFiltroOpen, setIsFiltroOpen] = useState(false);
@@ -38,6 +42,9 @@ const Perfil = () => {
   const [showSenhaAtual, setShowSenhaAtual] = useState(false);
   const [showNovaSenha, setShowNovaSenha] = useState(false);
   const [showConfirmarSenha, setShowConfirmarSenha] = useState(false);
+  const [broadcastMsg, setBroadcastMsg] = useState("");
+  const [broadcastLoading, setBroadcastLoading] = useState(false);
+  const [broadcastPreview, setBroadcastPreview] = useState(false);
 
   const [filtros, setFiltros] = useState({
     situacao: [],
@@ -47,7 +54,7 @@ const Perfil = () => {
     prioridade: [],
     numeroOS: "",
   });
-
+  const isBroadcastUser = BROADCAST_AUTHORIZED_IDS.includes(user?._id);
   const filtrosAPI = useMemo(
     () => ({
       limit: 1000,
@@ -246,6 +253,60 @@ const Perfil = () => {
     )}`;
     window.open(url, "_blank");
   };
+  const handleBroadcast = async () => {
+    if (!broadcastMsg.trim()) {
+      return Swal.fire({
+        icon: "warning",
+        title: "Mensagem vazia!",
+        background: "#18181b",
+        color: "#fff",
+      });
+    }
+
+    const confirm = await Swal.fire({
+      icon: "question",
+      title: "Enviar para todos?",
+      text: "A mensagem será enviada para todos os celulares cadastrados no sistema.",
+      showCancelButton: true,
+      confirmButtonText: "Sim, enviar!",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#3b82f6",
+      background: "#18181b",
+      color: "#fff",
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    setBroadcastLoading(true);
+    try {
+      const { data } = await api.post("/broadcast/send", {
+        message: broadcastMsg,
+      });
+
+      Swal.fire({
+        icon: "success",
+        title: "Enviado!",
+        text: data.message,
+        background: "#18181b",
+        color: "#fff",
+        timer: 3000,
+        showConfirmButton: false,
+      });
+
+      setBroadcastMsg("");
+      setBroadcastPreview(false);
+    } catch (err) {
+      Swal.fire({
+        icon: "error",
+        title: "Erro ao enviar",
+        text: err.response?.data?.error || "Tente novamente.",
+        background: "#18181b",
+        color: "#fff",
+      });
+    } finally {
+      setBroadcastLoading(false);
+    }
+  };
   return (
     <S.Container>
       <MenuGlobal />
@@ -297,7 +358,59 @@ const Perfil = () => {
               </div>
             </S.InfoItem>
           </S.InfoSection>
+          {isBroadcastUser && (
+            <S.BroadcastCard>
+              <S.BroadcastHeader>
+                <div className="title">
+                  <MessageCircle size={20} color="#25d366" />
+                  <h3>Enviar Aviso em Massa</h3>
+                </div>
+                <S.BroadcastTip>
+                  Use <code>{"{nome}"}</code> para personalizar com o nome de
+                  cada destinatário
+                </S.BroadcastTip>
+              </S.BroadcastHeader>
 
+              <S.BroadcastTextarea
+                placeholder={`Ex: Olá {nome}, temos um aviso importante...`}
+                value={broadcastMsg}
+                onChange={(e) => setBroadcastMsg(e.target.value)}
+                rows={5}
+              />
+
+              {broadcastMsg.trim() && (
+                <S.PreviewToggle
+                  type="button"
+                  onClick={() => setBroadcastPreview(!broadcastPreview)}
+                >
+                  {broadcastPreview ? <EyeOff size={14} /> : <Eye size={14} />}
+                  {broadcastPreview ? "Ocultar preview" : "Ver como ficará"}
+                </S.PreviewToggle>
+              )}
+
+              {broadcastPreview && broadcastMsg.trim() && (
+                <S.BroadcastPreview>
+                  <span className="label">
+                    📱 Preview (exemplo para um destinatário):
+                  </span>
+                  <p>{broadcastMsg.replace(/\{nome\}/gi, "João")}</p>
+                </S.BroadcastPreview>
+              )}
+
+              <S.BroadcastFooter>
+                <span className="counter">
+                  {broadcastMsg.length} caracteres
+                </span>
+                <S.BroadcastBtn
+                  onClick={handleBroadcast}
+                  disabled={broadcastLoading || !broadcastMsg.trim()}
+                >
+                  <MessageCircle size={16} />
+                  {broadcastLoading ? "Enviando..." : "Enviar para todos"}
+                </S.BroadcastBtn>
+              </S.BroadcastFooter>
+            </S.BroadcastCard>
+          )}
           <S.ActionSection>
             <button
               className="btn-password"

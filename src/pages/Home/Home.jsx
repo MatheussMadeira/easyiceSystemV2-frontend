@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useOS } from "../../hooks/useOS";
+import { useGetEquipamentos } from "../../hooks/useEquipamentos.js";
 import { useServico } from "../../hooks/useServico.js";
 import { useAuth } from "../../services/AuthProvider.jsx";
 import ModalBase from "../../components/Modal/ModalBase";
@@ -9,20 +10,19 @@ import * as S from "./styles";
 import Swal from "sweetalert2";
 import MenuGlobal from "../../components/MenuHamburguer/menu.jsx";
 import LoadingScreen from "../../components/LoadingScreen/LoadingScreen.jsx";
-import ModalAdicionarServico from "../../components/ModalAddServico/ModalAddServico.jsx";
-import { Calendar, AlertCircle, CheckCircle, Plus } from "lucide-react";
+import { Calendar, AlertTriangle } from "lucide-react";
+import ModalDashboard from "../../components/ModalDashboard/ModalDashboard.jsx";
+import api from "../../services/api";
+
 export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
   const { signed, user, login, logout, loadingAuth } = useAuth();
+
   useEffect(() => {
-    fetchServicos();
-  }, []);
-  useEffect(() => {
-    if (!signed) {
-      navigate("/login");
-    }
+    if (!signed) navigate("/login");
   }, [signed, navigate]);
+
   const {
     ordens,
     loading,
@@ -36,17 +36,28 @@ export default function Home() {
     isUpdating,
     isLancingPecas,
   } = useOS();
-  const { servicos, registrarExecucao, fetchServicos } = useServico();
 
+  const [servicos, setServicos] = useState([]);
+  const fetchServicos = useCallback(async () => {
+    try {
+      const { data } = await api.get("/os/preventivas");
+      setServicos(data);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    fetchServicos();
+  }, [fetchServicos]);
+
+  // ✅ Estados de modais e UI
   const [modalAberto, setModalAberto] = useState(false);
   const [modalFechamentoAberto, setModalFechamentoAberto] = useState(false);
   const [modalExecutorAberto, setModalExecutorAberto] = useState(false);
   const [podeFechar, setPodeFechar] = useState(false);
-
   const [osFiltradas, setOsFiltradas] = useState([]);
   const [executorNome, setExecutorNome] = useState("");
   const [isSolicitante, setIsSolicitante] = useState("");
-
+  const [tipoMDO, setTipoMDO] = useState("Interna");
   const [dadosModal, setDadosModal] = useState({});
   const [osAtual, setOsAtual] = useState(null);
   const [numeroOSParaBuscar, setNumeroOSParaBuscar] = useState("");
@@ -55,9 +66,42 @@ export default function Home() {
   const [isModoFinalizacao, setIsModoFinalizacao] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [isModalOSOpen, setIsModalOSOpen] = useState(false);
-  const [isModalFrequenteOpen, setIsModalFrequenteOpen] = useState(false);
+  const [isModalResumoOpen, setIsModalResumoOpen] = useState(false);
+  const [expandedServico, setExpandedServico] = useState(null);
+  const [dadosModalResumo, setDadosModalResumo] = useState({
+    title: "",
+    lista: [],
+  });
+
+  // ✅ [NOVO] Estado unificado para preventivas (uma única chamada à API)
+  const [osPreventivas, setOsPreventivas] = useState([]);
+  const [osAtrasadas, setOsAtrasadas] = useState([]);
+
+  const fetchOsPreventivas = useCallback(async () => {
+    try {
+      const { data } = await api.get("/os", {
+        params: {
+          tipo: "PREVENTIVA",
+          situacao: "EM ABERTO,EM PROCESSO,PRONTO PARA FINALIZAÇÃO",
+        },
+      });
+      setOsPreventivas(data);
+      setOsAtrasadas(data.filter((os) => os.atrasada === true));
+    } catch (err) {
+      console.error(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchOsPreventivas();
+  }, [fetchOsPreventivas]);
+
+  const { data: equipamentosDoSetor = [] } = useGetEquipamentos(
+    dadosModal.setor || "",
+  );
 
   if (!signed) return null;
+
   const Toast = Swal.mixin({
     toast: true,
     position: "top-end",
@@ -65,6 +109,7 @@ export default function Home() {
     timer: 3000,
     timerProgressBar: true,
   });
+
   const swalConfig = {
     background: "#09090b",
     color: "#fafafa",
@@ -80,92 +125,115 @@ export default function Home() {
     setIsNavigating(true);
     setTimeout(() => navigate(path), 500);
   };
-  const minhasRotinasPendentes = useMemo(() => {
-    if (!servicos.length || !user?.nome) return [];
-
-    const hoje = new Date();
-    hoje.setHours(23, 59, 59, 999);
-
-    return servicos.filter((s) => {
-      const nomeLogado =
-        user?.nome?.trim().toUpperCase() || "NOME_NAO_ENCONTRADO";
-      const nomeExecutor =
-        s.executorPadrao?.trim().toUpperCase() || "SEM_EXECUTOR";
-      const eMeu = nomeExecutor === nomeLogado;
-      const estaAtivo = s.ativo === true;
-
-      const dataVencimento = new Date(s.proximaExecucao);
-      const estaVencido = dataVencimento <= hoje;
-      return eMeu;
-    });
-  }, [servicos, user?.nome]);
 
   const calcularDiasRestantes = (dataVencimento) => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
     const vencimento = new Date(dataVencimento);
     vencimento.setHours(0, 0, 0, 0);
-
-    const diffTime = vencimento - hoje;
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays;
+    return Math.ceil((vencimento - hoje) / (1000 * 60 * 60 * 24));
   };
 
-  console.log("Resultado Final do Filtro:", minhasRotinasPendentes);
-  const handleConcluirRotina = async (id, nome) => {
-    const result = await registrarExecucao(id);
-    if (result.success) {
-      Swal.fire({
-        ...swalConfig,
-        icon: "success",
-        title: "Serviço Concluído!",
-        text: `A próxima execução de "${nome}" foi agendada.`,
-        background: "#18181b",
-        color: "#fff",
-        showConfirmButton: false,
-        timer: 2000,
-      });
-    }
+  const minhasRotinasPendentes = useMemo(() => {
+    return servicos.filter((s) => {
+      const nomeLogado = user?.nome?.trim().toUpperCase();
+      const nomeExecutor = s.executorPadrao?.trim().toUpperCase();
+      return nomeExecutor === nomeLogado;
+    });
+  }, [servicos, user?.nome]);
+
+  // ✅ Abre modal com apenas as atrasadas
+  const abrirDetalhesAtrasadas = () => {
+    setDadosModalResumo({
+      title: "OS's Preventivas Atrasadas",
+      lista: osAtrasadas,
+    });
+    setIsModalResumoOpen(true);
   };
 
-  const handleCriarServicoFrequente = async (dadosDaRotina) => {
-    const isAdmin = user?.funcoes?.includes("ADMIN");
-    const isExecutor = user?.funcoes?.includes("EXECUTOR");
-
-    if (!isAdmin && !isExecutor) {
-      return Swal.fire({
-        ...swalConfig,
-        title: "Acesso Negado",
-        text: "Apenas administradores ou técnicos podem cadastrar serviços frequentes.",
-        icon: "error",
-      });
+  const isOSPendente = (os) => {
+    const status = os?.situacao?.toUpperCase().trim();
+    if (os?.tipo === "PREVENTIVA") {
+      return ["EM PROCESSO", "PRONTO PARA FINALIZAÇÃO"].includes(status);
     }
+    return [
+      "ABERTO",
+      "EM ABERTO",
+      "EM PROCESSO",
+      "PRONTO PARA FINALIZAÇÃO",
+    ].includes(status);
+  };
 
-    try {
-      const result = await createServico(dadosDaRotina);
-
-      if (result.success) {
-        setIsModalFrequenteOpen(false);
-
-        Swal.fire({
-          ...swalConfig,
-          title: "Rotina Cadastrada! 📅",
-          text: `O serviço "${dadosDaRotina.nome}" foi agendado com sucesso.`,
-          icon: "success",
-          timer: 3000,
-          showConfirmButton: false,
-        });
-        fetchServicos();
+  const abrirDetalhesResumo = (statusNome) => {
+    const filtradas = ordens.filter((os) => {
+      const status = os.situacao?.toUpperCase().trim();
+      if (statusNome === "TOTAL") {
+        return isOSPendente(os);
       }
-    } catch (err) {
-      console.error("Erro ao criar serviço frequente:", err);
-    }
+      if (os.tipo === "PREVENTIVA") {
+        return status === statusNome.toUpperCase().trim();
+      }
+      return status === statusNome.toUpperCase().trim();
+    });
+    setDadosModalResumo({
+      title:
+        statusNome === "TOTAL"
+          ? "Todas as OS's Pendentes"
+          : `OS's: ${statusNome}`,
+      lista: filtradas,
+    });
+    setIsModalResumoOpen(true);
   };
+
+  const isAdmin = user?.funcoes?.includes("ADMIN");
+  const isExecutor = user?.funcoes?.includes("EXECUTOR");
+  const isSolicitanteLogado = user?.funcoes?.includes("SOLICITANTE");
+
   const handleCriar = async () => {
     if (isCreating) return;
     const nomeUsuarioLogado = user?.nome?.toUpperCase().trim();
-    const isAdmin = user?.funcoes?.includes("ADMIN");
     const solicitanteSelecionado = dadosModal.solicitante?.toUpperCase().trim();
+
+    if (dadosModal.tipo === "PREVENTIVA") {
+      if (!dadosModal.nomeServico?.trim()) {
+        return Toast.fire({
+          icon: "warning",
+          title: "Informe o nome do serviço recorrente!",
+        });
+      }
+      if (
+        !dadosModal.periodicidadeDias ||
+        Number(dadosModal.periodicidadeDias) <= 0
+      ) {
+        return Toast.fire({
+          icon: "warning",
+          title: "Informe a periodicidade em dias!",
+        });
+      }
+      if (!dadosModal.tempoExecucao || Number(dadosModal.tempoExecucao) <= 0) {
+        return Toast.fire({
+          icon: "warning",
+          title: "Informe o tempo de execução em dias!",
+        });
+      }
+    }
+
+    if (!isAdmin) {
+      const possuiPendencia = ordens.some(
+        (os) =>
+          os.solicitante?.toUpperCase().trim() === nomeUsuarioLogado &&
+          os.situacao === "PRONTO PARA FINALIZAÇÃO",
+      );
+      if (possuiPendencia) {
+        return Swal.fire({
+          ...swalConfig,
+          icon: "error",
+          title: "Operação não autorizada",
+          text: "Você possui Ordens de Serviço aguardando sua finalização. Por favor, finalize as OS's concluídas antes de abrir uma nova.",
+          confirmButtonColor: "#ef4444",
+        });
+      }
+    }
 
     if (!isAdmin && solicitanteSelecionado !== nomeUsuarioLogado) {
       return Swal.fire({
@@ -180,10 +248,9 @@ export default function Home() {
     const obrigatorios = fieldsAbertura
       .filter((f) => f.type !== "file")
       .map((f) => f.name);
-
     const faltantes = obrigatorios.filter(
       (campo) =>
-        !dadosModal[campo] || dadosModal[campo].toString().trim() === ""
+        !dadosModal[campo] || dadosModal[campo].toString().trim() === "",
     );
 
     if (faltantes.length > 0 || !dadosModal.arquivoAbertura) {
@@ -197,68 +264,96 @@ export default function Home() {
       return;
     }
 
+    const limiteMB = 50;
+    const arquivo = dadosModal.arquivoAbertura;
+    if (arquivo instanceof File && arquivo.size > limiteMB * 1024 * 1024) {
+      return Swal.fire({
+        ...swalConfig,
+        icon: "warning",
+        title: "Arquivo muito grande!",
+        text: `O vídeo/foto excede o limite de ${limiteMB}MB.`,
+        confirmButtonColor: "#f59e0b",
+      });
+    }
+
     try {
       const formData = new FormData();
       Object.keys(dadosModal).forEach((key) =>
-        formData.append(key, dadosModal[key])
+        formData.append(key, dadosModal[key]),
       );
 
       const novaOSDoBanco = await useCreateOs(formData);
-      setModalAberto(false);
+      setIsModalOSOpen(false);
       setDadosModal({});
 
       Swal.fire({
         ...swalConfig,
-        title: "OS Aberta com Sucesso! 🚀",
+        title:
+          dadosModal.tipo === "PREVENTIVA"
+            ? "OS Preventiva Criada! 🔄"
+            : "OS Aberta com Sucesso! 🚀",
         html: `
-          <p>A Ordem de Serviço <strong>#${
-            novaOSDoBanco?.numeroOS || nextNumber
-          }</strong> foi registrada.</p>
-          <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
-            📲 Notificações automáticas enviadas para os grupos e responsáveis.
-          </p>
-        `,
+        <p>A Ordem de Serviço <strong>#${
+          novaOSDoBanco?.numeroOS || nextNumber
+        }</strong> foi registrada.</p>
+        ${
+          dadosModal.tipo === "PREVENTIVA"
+            ? `<p style="font-size: 13px; color: #71717a; margin-top: 10px;">
+             🔁 <strong>Recorrência:</strong> Nova OS a cada <strong>${dadosModal.periodicidadeDias} dias</strong>.<br/>
+             ⏱️ <strong>Tempo de execução:</strong> <strong>${dadosModal.tempoExecucao} dias</strong>.
+           </p>`
+            : `<p style="font-size: 13px; color: #71717a; margin-top: 10px;">📲 Notificações automáticas enviadas.</p>`
+        }
+      `,
         icon: "success",
         confirmButtonColor: "#10b981",
         confirmButtonText: "Entendido",
       });
     } catch (err) {
-      const msg = err.response?.data?.erro || "Não foi possível abrir a OS.";
-      Swal.fire({ ...swalConfig, title: "Erro", text: msg, icon: "error" });
+      let msg = "Não foi possível abrir a OS.";
+      if (err.response?.status === 413 || err.message?.includes("too large")) {
+        msg = "O arquivo selecionado é muito grande! O limite é de 50MB.";
+      } else if (err.response?.data?.erro) {
+        msg = err.response.data.erro;
+      }
+      Swal.fire({
+        ...swalConfig,
+        title: "Erro no Upload",
+        text: msg,
+        icon: "error",
+        confirmButtonColor: "#ef4444",
+      });
     }
   };
-  // const gerarMensagemProcesso = (os, dados) => {
-  //   const dataFormatada = dados.dataPrevista
-  //     ? new Date(dados.dataPrevista).toLocaleDateString("pt-BR", {
-  //         timeZone: "UTC",
-  //       })
-  //     : "Não informada";
 
-  //   return (
-  //     `👨‍🔧 *OS EM ANDAMENTO - #${os.numeroOS}* ⚙️\n\n` +
-  //     `🛠️ *TÉCNICO:* ${user.nome}\n` +
-  //     `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
-  //     `📝 *STATUS:* Iniciamos a manutenção.\n` +
-  //     `📅 *PREVISÃO DE ENTREGA:* ${dataFormatada}\n` +
-  //     `----------------------------------\n` +
-  //     `💬 *OBSERVAÇÕES:* ${
-  //       dados.descricaoProcesso || "Equipamento em análise técnica."
-  //     }`
-  //   );
-  // };
-  // const gerarMensagemPronto = (os, dados) => {
-  //   return (
-  //     `✅ *OS PRONTA PARA CONFERÊNCIA - #${os.numeroOS}* 🛠️\n\n` +
-  //     `👤 *SOLICITANTE:* ${os.solicitante}\n` +
-  //     `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
-  //     `----------------------------------\n` +
-  //     `📝 *STATUS:* O serviço foi concluído e os custos foram lançados.\n\n` +
-  //     `👉 *POR FAVOR:* Acesse o sistema para conferir os valores e finalizar a ordem.`
-  //   );
-  // };
+  const preventivosAgrupados = useMemo(() => {
+    const preventivas = ordens.filter(
+      (os) => os.tipo === "PREVENTIVA" || os.servicoFrequenteId,
+    );
+    const grupos = {};
+    preventivas.forEach((os) => {
+      const chave = os.servicoFrequenteId || `manual_${os.descricaoAbertura}`;
+      if (!grupos[chave]) {
+        const servico = servicos.find((s) => s._id === os.servicoFrequenteId);
+        grupos[chave] = {
+          id: chave,
+          nome: servico?.nome || os.descricaoAbertura || "Preventiva",
+          setor: servico?.setor || os.setor,
+          equipamento: servico?.equipamento || os.equipamento,
+          periodicidadeDias: servico?.periodicidadeDias,
+          tempoExecucao: servico?.tempoExecucao,
+          proximaExecucao: servico?.proximaExecucao,
+          executor: servico?.executorPadrao || os.executor,
+          os: [],
+        };
+      }
+      grupos[chave].os.push(os);
+    });
+    return Object.values(grupos).sort((a, b) => b.os.length - a.os.length);
+  }, [ordens, servicos]);
+
   const handleAtualizarStatus = async () => {
     if (isUpdating || isLancingPecas) return;
-
     const novaSituacao = dadosModal.situacao;
     const isAdmin = user?.funcoes?.includes("ADMIN");
     const isExecutor = user?.funcoes?.includes("EXECUTOR");
@@ -277,62 +372,114 @@ export default function Home() {
         icon: "error",
       });
     }
-
-    if (novaSituacao === "CONCLUÍDO" && !isSolicitanteLogado && !isAdmin) {
+    if (
+      novaSituacao === "CONCLUÍDO" &&
+      !isAdmin &&
+      !(isSolicitanteLogado || (isExecutor && osAtual?.tipo === "PREVENTIVA"))
+    ) {
       return Swal.fire({
         ...swalConfig,
         title: "Acesso Negado",
-        text: "A conclusão da OS deve ser feita pelo solicitante após conferência.",
+        text: "A conclusão da OS deve ser feita pelo solicitante ou pelo executor em preventivas.",
         icon: "error",
       });
     }
 
     try {
-      if (novaSituacao === "PRONTO PARA FINALIZAÇÃO") {
-        const { pecasUtilizadas, valorPecas, valorMaoDeObra, dataPrevista } =
-          dadosModal;
+      if (novaSituacao === "NAO_CONCLUIDO") {
+        if (!dadosModal.motivoRejeicao?.trim()) {
+          return Toast.fire({
+            icon: "warning",
+            title: "Informe o motivo da devolução!",
+          });
+        }
+        const confirm = await Swal.fire({
+          ...swalConfig,
+          icon: "question",
+          title: "Devolver ao executor?",
+          text: "A OS voltará para 'EM PROCESSO' e o executor será notificado via WhatsApp.",
+          showCancelButton: true,
+          confirmButtonText: "Sim, devolver",
+          cancelButtonText: "Cancelar",
+          confirmButtonColor: "#ef4444",
+        });
+        if (!confirm.isConfirmed) return;
+        const formData = new FormData();
+        formData.append("situacao", "EM PROCESSO");
+        formData.append("motivoRejeicao", dadosModal.motivoRejeicao);
+        await useUpdateOs(osAtual._id, formData);
+        Swal.fire({
+          ...swalConfig,
+          title: "OS Devolvida! 🔄",
+          html: `<p>A OS <strong>#${osAtual.numeroOS}</strong> voltou para execução.</p>
+         <p style="font-size:13px;color:#71717a;margin-top:10px">📲 <strong>${osAtual.executor}</strong> foi notificado via WhatsApp.</p>`,
+          icon: "success",
+          confirmButtonText: "Ok",
+          confirmButtonColor: "#3b82f6",
+        });
+        setModalFechamentoAberto(false);
+        setDadosModal({});
+        setNumeroOSParaBuscar("");
+        return;
+      }
 
-        if (!pecasUtilizadas || !valorMaoDeObra) {
+      if (novaSituacao === "PRONTO PARA FINALIZAÇÃO") {
+        const {
+          pecasUtilizadas,
+          tipoMDO,
+          valorPecas,
+          valorMaoDeObra,
+          valorMaoDeObraExterna,
+          dataPrevista,
+        } = dadosModal;
+        const valorMDOValido =
+          tipoMDO === "Interna" ? valorMaoDeObra : valorMaoDeObraExterna;
+        if (!pecasUtilizadas || !valorMDOValido) {
           return Toast.fire({
             icon: "warning",
             title: "Preencha Peças e MDO!",
           });
         }
-
+        const mdoSelecionada = dadosModal.tipoMDO || tipoMDO;
         await useLancarPecas(osAtual.numeroOS, {
           peca: pecasUtilizadas,
           valorPeca: Number(valorPecas || 0),
-          valorMaoDeObra: Number(valorMaoDeObra || 0),
+          valorMaoDeObra:
+            mdoSelecionada === "Interna" ? Number(valorMaoDeObra || 0) : 0,
+          valorMaoDeObraExterna:
+            mdoSelecionada === "Externa"
+              ? Number(valorMaoDeObraExterna || 0)
+              : 0,
         });
-
         const statusForm = new FormData();
         statusForm.append("situacao", novaSituacao);
         statusForm.append("executor", dadosModal.executor || osAtual.executor);
         statusForm.append("dataParaConcluir", new Date().toISOString());
-
-        if (dataPrevista) {
-          statusForm.append("dataPrevista", dataPrevista);
+        statusForm.append("pecasUtilizadas", pecasUtilizadas || "");
+        statusForm.append("valorPecas", valorPecas || 0);
+        if (tipoMDO === "Externa") {
+          statusForm.append(
+            "valorMaoDeObraExterna",
+            valorMaoDeObraExterna || 0,
+          );
+          statusForm.append("valorMaoDeObra", 0);
+        } else {
+          statusForm.append("valorMaoDeObra", valorMaoDeObra || 0);
+          statusForm.append("valorMaoDeObraExterna", 0);
         }
-
+        if (dataPrevista) statusForm.append("dataPrevista", dataPrevista);
         await useUpdateOs(osAtual._id, statusForm);
-
         Swal.fire({
           ...swalConfig,
           title: "Custos Lançados! 💰",
-          html: `
-            <p>A OS agora aguarda a conferência do solicitante para ser finalizada.</p>
-            <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
-              🤖 <strong>Automação EasyIce:</strong> O solicitante foi notificado para validar os valores.
-            </p>
-          `,
+          html: `<p>A OS agora aguarda a conferência do solicitante para ser finalizada.</p>
+          <p style="font-size: 13px; color: #71717a; margin-top: 10px;">🤖 <strong>Automação EasyIce:</strong> O solicitante foi notificado.</p>`,
           icon: "success",
-          showCancelButton: false,
           confirmButtonText: "Entendido",
           confirmButtonColor: "#10b981",
         });
       } else {
         const formData = new FormData();
-
         Object.keys(dadosModal).forEach((key) => {
           const valor = dadosModal[key];
           if (valor instanceof File) {
@@ -343,41 +490,13 @@ export default function Home() {
             }
           }
         });
-
-        const osAtualizada = await useUpdateOs(osAtual._id, formData);
-
+        await useUpdateOs(osAtual._id, formData);
         if (novaSituacao === "CONCLUÍDO") {
-          // const textoWpp =
-          //   `✅ *ORDEM DE SERVIÇO FINALIZADA - #${osAtual.numeroOS}* ✅\n\n` +
-          //   `⚙️ *EQUIPAMENTO:* ${osAtual.equipamento}\n` +
-          //   `----------------------------------\n` +
-          //   `🛠️ *EXECUTOR:* ${osAtual.executor}\n` +
-          //   `👤 *SOLICITANTE:* ${osAtual.solicitante}\n` +
-          //   `📦 *PEÇAS UTILIZADAS:* ${
-          //     dadosModal.pecasUtilizadas || "Nenhuma"
-          //   }\n\n` +
-          //   `📝 *RELATÓRIO TÉCNICO:* \n${
-          //     dadosModal.descricaoFechamento ||
-          //     "Serviço concluído conforme solicitado."
-          //   }\n` +
-          //   `----------------------------------` +
-          //   (osAtualizada.arquivoFechamento
-          //     ? `\n🖼️ *Link da Foto:* ${osAtualizada.arquivoFechamento}`
-          //     : "") +
-          //   `\n\n📅 *FINALIZADA EM:* ${new Date().toLocaleDateString()} às ${new Date().toLocaleTimeString(
-          //     [],
-          //     { hour: "2-digit", minute: "2-digit" }
-          //   )}`;
-
           Swal.fire({
             ...swalConfig,
             title: "OS Finalizada! ✅",
-            html: `
-              <p>A Ordem de Serviço <strong>#${osAtual.numeroOS}</strong> foi concluída e arquivada.</p>
-              <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
-                🤖 <strong>Relatório Enviado:</strong> O grupo de fechamento recebeu o resumo técnico via WhatsApp.
-              </p>
-            `,
+            html: `<p>A OS <strong>#${osAtual.numeroOS}</strong> foi concluída e arquivada.</p>
+            <p style="font-size: 13px; color: #71717a; margin-top: 10px;">🤖 <strong>Relatório Enviado</strong> via WhatsApp.</p>`,
             icon: "success",
             confirmButtonText: "Ótimo!",
             confirmButtonColor: "#10b981",
@@ -386,14 +505,9 @@ export default function Home() {
           Swal.fire({
             ...swalConfig,
             title: "OS em processo! 👨‍🔧",
-            html: `
-              <p>A Ordem de Serviço <strong>#${osAtual.numeroOS}</strong> agora está em processo de execução.</p>
-              <p style="font-size: 13px; color: #71717a; margin-top: 10px;">
-                🤖 <strong>Status Atualizado:</strong> O solicitante recebeu a confirmação e a previsão de entrega via WhatsApp.
-              </p>
-            `,
+            html: `<p>A OS <strong>#${osAtual.numeroOS}</strong> agora está em processo.</p>
+            <p style="font-size: 13px; color: #71717a; margin-top: 10px;">🤖 <strong>Status Atualizado</strong> via WhatsApp.</p>`,
             icon: "success",
-            showCancelButton: false,
             confirmButtonText: "Ok, continuar",
             confirmButtonColor: "#3b82f6",
           });
@@ -412,38 +526,51 @@ export default function Home() {
       });
     }
   };
+
   function abrirDetalhes(nome, tipo) {
     const isAdmin = user?.funcoes?.includes("ADMIN");
     const nomeLogado = user?.nome?.toUpperCase().trim();
-
     const filtradas = ordens.filter((os) => {
       const nomeSolicitanteOS = os.solicitante?.toUpperCase().trim();
       const nomeExecutorOS = os.executor?.toUpperCase().trim();
       const status = os.situacao?.toUpperCase().trim();
-
       const pertenceAoSelecionado =
         (tipo === "Executor" ? os.executor : os.solicitante) === nome;
-
       const isPendente = [
         "ABERTO",
         "EM ABERTO",
         "EM PROCESSO",
         "PRONTO PARA FINALIZAÇÃO",
       ].includes(status);
+      const isPreventivaBloqueada =
+        os.tipo === "PREVENTIVA" && ["ABERTO", "EM ABERTO"].includes(status);
 
       let permissaoAcesso = isAdmin;
-
       if (!isAdmin) {
-        if (tipo === "Executor") {
+        if (tipo === "Executor")
           permissaoAcesso = nomeExecutorOS === nomeLogado;
-        } else {
-          permissaoAcesso = nomeSolicitanteOS === nomeLogado;
-        }
+        else permissaoAcesso = nomeSolicitanteOS === nomeLogado;
       }
-
-      return pertenceAoSelecionado && isPendente && permissaoAcesso;
+      return (
+        pertenceAoSelecionado &&
+        isPendente &&
+        permissaoAcesso &&
+        !isPreventivaBloqueada
+      );
     });
-
+    console.log(`Clicou em: "${nome}" (${tipo})`);
+    console.log(`Total ordens: ${ordens.length}`);
+    console.log(`Filtradas: ${filtradas.length}`);
+    console.log(
+      "Preventivas EM PROCESSO:",
+      ordens
+        .filter((o) => o.tipo === "PREVENTIVA" && o.situacao === "EM PROCESSO")
+        .map((o) => ({
+          num: o.numeroOS,
+          exec: o.executor,
+          sol: o.solicitante,
+        })),
+    );
     setOsFiltradas(filtradas);
     setExecutorNome(nome);
     setIsSolicitante(tipo);
@@ -452,10 +579,8 @@ export default function Home() {
 
   const prepararFechamento = () => {
     const osEncontrada = ordens.find((os) => os.numeroOS == numeroOSParaBuscar);
-
     if (!osEncontrada)
       return Toast.fire({ icon: "warning", title: "OS não encontrada!" });
-
     if (osEncontrada.situacao === "CONCLUÍDO")
       return Swal.fire({
         ...swalConfig,
@@ -463,50 +588,37 @@ export default function Home() {
         text: "Esta OS já está fechada!",
         icon: "info",
       });
-
     setOsAtual(osEncontrada);
-    setDadosModal({ ...osEncontrada });
+    setDadosModal({
+      ...osEncontrada,
+      tipoMDO: osEncontrada.valorMaoDeObraExterna > 0 ? "Externa" : "Interna",
+    });
     setIsModoFinalizacao(false);
     setModalFechamentoAberto(true);
   };
 
-  const calcularRanking = (campo) => {
-    const mapa = ordens.reduce((acc, os) => {
-      if (os.situacao === "CONCLUÍDO" || os.situacao === "CANCELADA")
-        return acc;
-      const nome =
-        os[campo] || (campo === "executor" ? "Não Atribuído" : "Desconhecido");
-
-      if (!acc[nome]) {
-        acc[nome] = { aberto: 0, processo: 0, pronto: 0, total: 0 };
-      }
-      if (os.situacao === "EM ABERTO") {
-        acc[nome].aberto++;
-      } else if (os.situacao === "EM PROCESSO") {
-        acc[nome].processo++;
-      } else if (os.situacao === "PRONTO PARA FINALIZAÇÃO") {
-        acc[nome].pronto++;
-      }
-
-      acc[nome].total++;
-      return acc;
-    }, {});
-
-    return Object.entries(mapa)
-      .map(([nome, stats]) => ({ nome, ...stats }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10);
-  };
-
-  const isAdmin = user?.funcoes?.includes("ADMIN");
-  const isExecutor = user?.funcoes?.includes("EXECUTOR");
-  const isSolicitanteLogado = user?.funcoes?.includes("SOLICITANTE");
   const fieldsAbertura = [
+    ...(isAdmin
+      ? [
+          {
+            name: "tipo",
+            label: "Tipo de OS",
+            type: "select",
+            options: [
+              { label: "Corretiva", value: "CORRETIVA" },
+              { label: "Preventiva", value: "PREVENTIVA" },
+            ],
+          },
+        ]
+      : []),
     {
       name: "setor",
       label: "Setor",
       type: "select",
       options: (opcoes.setores || []).map((s) => ({ label: s, value: s })),
+      placeholder: !!dadosModal.equipamento
+        ? "Setor fixado pelo equipamento"
+        : "Selecione o setor...",
     },
     {
       name: "solicitante",
@@ -526,14 +638,62 @@ export default function Home() {
       type: "select",
       options: (opcoes.prioridades || []).map((p) => ({ label: p, value: p })),
     },
-    { name: "equipamento", label: "Equipamento", type: "text" },
+    {
+      name: "equipamento",
+      label: "Equipamento",
+      type: "popover",
+      options: equipamentosDoSetor
+        .sort((a, b) => parseInt(a.numero) - parseInt(b.numero))
+        .map((eq) => ({
+          label: `${eq.numero} - ${eq.nome}`,
+          value: `${eq.nome} (Nº ${eq.numero})`,
+          setor: eq.setor,
+        })),
+    },
     {
       name: "descricaoAbertura",
-      label: "Descrição do Problema",
+      label:
+        dadosModal.tipo === "PREVENTIVA"
+          ? "Descrição do Serviço"
+          : "Descrição do Problema",
       type: "textarea",
     },
+    ...(dadosModal.tipo === "PREVENTIVA"
+      ? [
+          {
+            name: "nomeServico",
+            label: "Nome do Serviço Recorrente",
+            type: "text",
+            placeholder: "Ex: Troca de óleo mensal - Câmara 01",
+          },
+          {
+            name: "periodicidadeDias",
+            label: "Repetir a cada (dias)",
+            type: "number",
+            placeholder: "Ex: 30",
+          },
+          {
+            name: "tempoExecucao",
+            label: "Tempo de Execução (dias)",
+            type: "number",
+            placeholder: "Ex: 5",
+          },
+        ]
+      : []),
     { name: "arquivoAbertura", label: "Anexar Foto", type: "file" },
   ];
+
+  useEffect(() => {
+    if (dadosModal.equipamento) {
+      const eqEncontrado = equipamentosDoSetor.find(
+        (eq) => `${eq.nome} (Nº ${eq.numero})` === dadosModal.equipamento,
+      );
+      if (eqEncontrado?.setor && dadosModal.setor !== eqEncontrado.setor) {
+        setDadosModal((prev) => ({ ...prev, setor: eqEncontrado.setor }));
+      }
+    }
+  }, [dadosModal.equipamento, equipamentosDoSetor]);
+
   useEffect(() => {
     if (isModalOSOpen && !dadosModal.solicitante) {
       setDadosModal((prev) => ({ ...prev, solicitante: user?.nome }));
@@ -544,109 +704,188 @@ export default function Home() {
     user?.nome?.toUpperCase().trim() ===
     osAtual?.solicitante?.toUpperCase().trim();
 
-  const fieldsFechamento = [
-    {
-      name: "situacao",
-      label: "O que deseja fazer?",
-      type: "select",
-      options: [
-        ...(!isModoFinalizacao && (isExecutor || isAdmin)
-          ? [
-              { label: "EM PROCESSO", value: "EM PROCESSO" },
-              {
-                label: "PRONTO PARA FINALIZAÇÃO",
-                value: "PRONTO PARA FINALIZAÇÃO",
-              },
-            ]
-          : []),
-        ...(isModoFinalizacao && (isDonoDaOS || isAdmin)
-          ? [{ label: "CONCLUÍDO", value: "CONCLUÍDO" }]
-          : []),
-      ],
-    },
-
-    ...(!isModoFinalizacao
-      ? [
-          {
-            name: "executor",
-            label: "Técnico Responsável",
-            type: "select",
-            options: (opcoes.executores || []).map((e) => ({
-              label: e,
-              value: e,
-            })),
-          },
-        ]
-      : []),
-
-    ...(dadosModal.situacao === "EM PROCESSO"
-      ? [
-          {
-            name: "descricaoProcesso",
-            label: "Andamento / Observações Técnicas",
-            type: "textarea",
-          },
-          {
-            name: "dataPrevista",
-            label: "Data Prevista de Entrega",
-            type: "date",
-          },
-        ]
-      : []),
-
-    ...(dadosModal.situacao === "PRONTO PARA FINALIZAÇÃO"
-      ? [
-          { name: "pecasUtilizadas", label: "Peças Utilizadas", type: "text" },
-          {
-            name: "valorPecas",
-            label: "Valor Total das Peças (R$)",
-            type: "number",
-          },
-          {
-            name: "valorMaoDeObra",
-            label: "Valor da Mão de Obra (Obrigatório)",
-            type: "number",
-          },
-        ]
-      : []),
-
-    ...(dadosModal.situacao === "CONCLUÍDO"
-      ? [
-          {
-            name: "descricaoFechamento",
-            label: "Relatório de Conferência (O que foi feito?)",
-            type: "textarea",
-          },
-          {
-            name: "arquivoFechamento",
-            label: "Foto do Equipamento Funcionando",
-            type: "file",
-          },
-        ]
-      : []),
-  ];
+  const fieldsFechamento = useMemo(() => {
+    return [
+      {
+        name: "situacao",
+        label: "O que deseja fazer?",
+        type: "select",
+        options: [
+          ...(!isModoFinalizacao && (isExecutor || isAdmin)
+            ? [
+                ...(osAtual?.tipo !== "PREVENTIVA"
+                  ? [{ label: "EM PROCESSO", value: "EM PROCESSO" }]
+                  : []),
+                ...(osAtual?.tipo === "PREVENTIVA"
+                  ? [{ label: "Concluir", value: "CONCLUÍDO" }]
+                  : [
+                      {
+                        label: "PRONTO PARA FINALIZAÇÃO",
+                        value: "PRONTO PARA FINALIZAÇÃO",
+                      },
+                    ]),
+              ]
+            : []),
+          ...(isModoFinalizacao && (isDonoDaOS || isAdmin)
+            ? [
+                { label: "Concluído", value: "CONCLUÍDO" },
+                { label: "Não Concluído", value: "NAO_CONCLUIDO" },
+              ]
+            : []),
+        ],
+      },
+      ...(!isModoFinalizacao
+        ? [
+            {
+              name: "executor",
+              label: "Técnico Responsável",
+              type: "select",
+              options: (opcoes.executores || []).map((e) => ({
+                label: e,
+                value: e,
+              })),
+            },
+          ]
+        : []),
+      ...(dadosModal.situacao === "EM PROCESSO"
+        ? [
+            {
+              name: "descricaoProcesso",
+              label: "Andamento / Observações Técnicas",
+              type: "textarea",
+            },
+            {
+              name: "dataPrevista",
+              label: "Data Prevista de Entrega",
+              type: "date",
+            },
+          ]
+        : []),
+      ...(dadosModal.situacao === "PRONTO PARA FINALIZAÇÃO"
+        ? [
+            {
+              name: "pecasUtilizadas",
+              label: "Peças Utilizadas",
+              type: "text",
+            },
+            {
+              name: "valorPecas",
+              label: "Valor Total das Peças (R$)",
+              type: "number",
+            },
+            {
+              name: "tipoMDO",
+              label: "Tipo de Mão de Obra",
+              type: "select",
+              options: [
+                { label: "Interna", value: "Interna" },
+                { label: "Externa", value: "Externa" },
+              ],
+            },
+            {
+              name:
+                (dadosModal.tipoMDO || tipoMDO) === "Externa"
+                  ? "valorMaoDeObraExterna"
+                  : "valorMaoDeObra",
+              label:
+                (dadosModal.tipoMDO || tipoMDO) === "Externa"
+                  ? "Valor MDO Externa (R$)"
+                  : "Valor MDO Interna (R$)",
+              type: "number",
+            },
+          ]
+        : []),
+      ...(dadosModal.situacao === "CONCLUÍDO"
+        ? [
+            {
+              name: "descricaoFechamento",
+              label: "Relatório de Conferência",
+              type: "textarea",
+            },
+            {
+              name: "arquivoFechamento",
+              label: "Foto do Equipamento",
+              type: "file",
+            },
+          ]
+        : []),
+      ...(dadosModal.situacao === "NAO_CONCLUIDO"
+        ? [
+            {
+              name: "motivoRejeicao",
+              label: "⚠️ Motivo da Devolução (obrigatório)",
+              type: "textarea",
+              placeholder: "Descreva o que não foi feito corretamente...",
+            },
+          ]
+        : []),
+    ];
+  }, [
+    dadosModal.situacao,
+    dadosModal.tipoMDO,
+    opcoes,
+    isModoFinalizacao,
+    isExecutor,
+    isAdmin,
+    isDonoDaOS,
+    osAtual,
+  ]);
 
   const ossParaProcessar = useMemo(() => {
     if (isAdmin) return ordens;
-
     const nomeUser = user?.nome?.toUpperCase().trim();
-
     return ordens.filter((os) => {
       const nomeSolicitante = os.solicitante?.toUpperCase().trim();
       const nomeExecutor = os.executor?.toUpperCase().trim();
-
       return nomeSolicitante === nomeUser || nomeExecutor === nomeUser;
     });
   }, [ordens, user, isAdmin]);
 
+  const resumoGeral = useMemo(() => {
+    const pendentes = ordens.filter(isOSPendente);
+
+    return {
+      aberto: ordens.filter(
+        (os) =>
+          ["ABERTO", "EM ABERTO"].includes(os.situacao?.toUpperCase().trim()) &&
+          os.tipo !== "PREVENTIVA",
+      ).length,
+      processo: ordens.filter(
+        (os) =>
+          os.situacao?.toUpperCase().trim() === "EM PROCESSO" &&
+          (os.tipo !== "PREVENTIVA" || isOSPendente(os)),
+      ).length,
+      pronto: ordens.filter(
+        (os) =>
+          os.situacao?.toUpperCase().trim() === "PRONTO PARA FINALIZAÇÃO" &&
+          (os.tipo !== "PREVENTIVA" || isOSPendente(os)),
+      ).length,
+      total: pendentes.length,
+      preventivasAberto: ordens.filter(
+        (os) =>
+          ["ABERTO", "EM ABERTO"].includes(os.situacao?.toUpperCase().trim()) &&
+          os.tipo === "PREVENTIVA",
+      ).length,
+    };
+  }, [ordens]);
+  const abrirDetalhesPreventivas = () => {
+    const lista = ordens.filter(
+      (os) =>
+        ["ABERTO", "EM ABERTO"].includes(os.situacao?.toUpperCase().trim()) &&
+        os.tipo === "PREVENTIVA",
+    );
+    setDadosModalResumo({
+      title: "OS's Preventivas Aguardando Execução",
+      lista,
+    });
+    setIsModalResumoOpen(true);
+  };
   const rankingSolicitantesFiltrado = useMemo(() => {
     const nomeUser = user?.nome?.toUpperCase().trim();
-
     const agrupado = ossParaProcessar.reduce((acc, os) => {
       const nomeSolicitante = os.solicitante || "Sem Nome";
       const nomeSolicitanteUpper = nomeSolicitante.toUpperCase().trim();
       if (!isAdmin && nomeSolicitanteUpper !== nomeUser) return acc;
-
       if (!acc[nomeSolicitante])
         acc[nomeSolicitante] = {
           nome: nomeSolicitante,
@@ -654,33 +893,29 @@ export default function Home() {
           processo: 0,
           pronto: 0,
         };
-
       const status = os.situacao?.toUpperCase().trim();
-      if (status === "ABERTO" || status === "EM ABERTO")
-        acc[nomeSolicitante].aberto++;
+      if (status === "ABERTO" || status === "EM ABERTO") {
+        if (os.tipo !== "PREVENTIVA") acc[nomeSolicitante].aberto++;
+      }
       if (status === "EM PROCESSO") acc[nomeSolicitante].processo++;
       if (status === "PRONTO PARA FINALIZAÇÃO") acc[nomeSolicitante].pronto++;
-
       return acc;
     }, {});
-
-    return Object.values(agrupado).sort(
-      (a, b) =>
-        b.aberto + b.processo + b.pronto - (a.aberto + a.processo + a.pronto)
-    );
+    return Object.values(agrupado)
+      .filter((item) => item.aberto + item.processo + item.pronto > 0)
+      .sort(
+        (a, b) =>
+          b.aberto + b.processo + b.pronto - (a.aberto + a.processo + a.pronto),
+      );
   }, [ossParaProcessar, user, isAdmin]);
 
   const rankingExecutoresFiltrado = useMemo(() => {
     const nomeUser = user?.nome?.toUpperCase().trim();
     const agrupado = {};
-
     ossParaProcessar.forEach((os) => {
       const nomeExec = os.executor?.trim();
-      const nomeExecUpper = nomeExec?.toUpperCase().trim();
       if (!nomeExec) return;
-
-      if (!isAdmin && nomeExecUpper !== nomeUser) return;
-
+      if (!isAdmin && nomeExec.toUpperCase().trim() !== nomeUser) return;
       const status = os.situacao?.toUpperCase().trim();
       const isPendente = [
         "ABERTO",
@@ -689,23 +924,22 @@ export default function Home() {
         "PRONTO PARA FINALIZAÇÃO",
       ].includes(status);
       if (!isPendente) return;
-
-      if (!agrupado[nomeExec]) {
+      if (!agrupado[nomeExec])
         agrupado[nomeExec] = {
           nome: nomeExec,
           aberto: 0,
           processo: 0,
           pronto: 0,
         };
+      if (status === "ABERTO" || status === "EM ABERTO") {
+        if (os.tipo !== "PREVENTIVA") agrupado[nomeExec].aberto++;
       }
-
-      if (status === "ABERTO" || status === "EM ABERTO")
-        agrupado[nomeExec].aberto++;
       if (status === "EM PROCESSO") agrupado[nomeExec].processo++;
       if (status === "PRONTO PARA FINALIZAÇÃO") agrupado[nomeExec].pronto++;
     });
-
-    return Object.values(agrupado);
+    return Object.values(agrupado).filter(
+      (item) => item.aberto + item.processo + item.pronto > 0,
+    );
   }, [ossParaProcessar, user, isAdmin]);
 
   const renderCardSolicitantes = (titulo) => (
@@ -777,50 +1011,6 @@ export default function Home() {
       </S.RankingWrapper>
     </S.Card>
   );
-  const enviarNovaOSWhatsApp = async (os) => {
-    const linkFoto = os.arquivoAbertura
-      ? `\n🖼️ *Link da Foto:* ${os.arquivoAbertura}`
-      : "\n🖼️ *Foto:* Não anexada";
-
-    const prioridadeCurta = os.prioridade
-      ? os.prioridade.split(" ")[0].toUpperCase()
-      : "NORMAL";
-
-    const texto =
-      `🚨 *NOVA ORDEM DE SERVIÇO - #${os.numeroOS}* 🚨\n\n` +
-      `🔥 *PRIORIDADE:* ${prioridadeCurta}\n` +
-      `----------------------------------\n` +
-      `📍 *SETOR:* ${os.setor}\n` +
-      `👤 *SOLICITANTE:* ${os.solicitante}\n` +
-      `🛠️ *EXECUTOR:* ${os.executor || "A DEFINIR"}\n` +
-      `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n\n` +
-      `📝 *DESCRIÇÃO DO PROBLEMA:* \n${os.descricaoAbertura}\n` +
-      `----------------------------------` +
-      linkFoto +
-      `\n\n` +
-      `📅 *DATA:* ${new Date().toLocaleDateString()} às ${new Date().toLocaleTimeString(
-        [],
-        { hour: "2-digit", minute: "2-digit" }
-      )}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `OS #${os.numeroOS}`,
-          text: texto,
-        });
-      } catch (err) {
-        const urlFallback = `https://api.whatsapp.com/send?text=${encodeURIComponent(
-          texto
-        )}`;
-        window.open(urlFallback, "_blank");
-      }
-    } else {
-      const urlDesktop = `https://api.whatsapp.com/send?text=${encodeURIComponent(
-        texto
-      )}`;
-      window.open(urlDesktop, "_blank");
-    }
-  };
 
   return (
     <div style={{ backgroundColor: "#09090b", minHeight: "100vh" }}>
@@ -828,106 +1018,523 @@ export default function Home() {
         <LoadingScreen message="Sincronizando base de dados..." />
       )}
       <MenuGlobal />
-
       <S.HomeContainer>
-        {isAdmin && (
-          <S.AlertSection>
-            <div
-              className="section-title"
+        {(isSolicitanteLogado || isExecutor || isAdmin) && (
+          <S.Card
+            style={{ maxWidth: "100%", flex: "1 1 100%", height: "auto" }}
+          >
+            <h3>Visão Geral do Sistema</h3>
+            <p
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                flexDirection: "column",
-                gap: "20px",
+                color: "#71717a",
+                fontSize: "12px",
+                marginBottom: "16px",
               }}
             >
-              <S.StatusBadge status="EM PROCESSO">
-                Cronograma de Manutenção Frequente
-              </S.StatusBadge>
+              Total de OS's pendentes no momento
+            </p>
+            <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+              <S.ResumoItem
+                color="#ef4444"
+                onClick={() => abrirDetalhesResumo("EM ABERTO")}
+                style={{ cursor: "pointer" }}
+              >
+                <span className="count">{resumoGeral.aberto}</span>
+                <span className="label">Em Aberto</span>
+              </S.ResumoItem>
 
-              <button
-                onClick={() => setIsModalFrequenteOpen(true)}
+              <S.ResumoItem
+                color="#3b82f6"
+                onClick={() => abrirDetalhesResumo("EM PROCESSO")}
+                style={{ cursor: "pointer" }}
+              >
+                <span className="count">{resumoGeral.processo}</span>
+                <span className="label">Em Processo</span>
+              </S.ResumoItem>
+              <S.ResumoItem
+                color="#22c55e"
+                onClick={() => abrirDetalhesResumo("PRONTO PARA FINALIZAÇÃO")}
+                style={{ cursor: "pointer" }}
+              >
+                <span className="count">{resumoGeral.pronto}</span>
+                <span className="label">Prontas p/ Finalizar</span>
+              </S.ResumoItem>
+              <S.ResumoItem
+                color="#a855f7"
+                onClick={() => abrirDetalhesResumo("TOTAL")}
+                style={{ cursor: "pointer" }}
+              >
+                <span className="count">{resumoGeral.total}</span>
+                <span className="label">Total Pendente</span>
+              </S.ResumoItem>
+              {(isAdmin || resumoGeral.preventivasAberto > 0) && (
+                <S.ResumoItem
+                  color="#06b6d4"
+                  onClick={abrirDetalhesPreventivas}
+                  style={{ cursor: "pointer" }}
+                >
+                  <span className="count">{resumoGeral.preventivasAberto}</span>
+                  <span className="label">Preventivas Abertas</span>
+                </S.ResumoItem>
+              )}
+              {(isAdmin || osAtrasadas.length > 0) && (
+                <S.ResumoItem
+                  color="#f59e0b"
+                  onClick={abrirDetalhesAtrasadas}
+                  style={{ cursor: "pointer" }}
+                >
+                  <span className="count">{osAtrasadas.length}</span>
+                  <span className="label">Preventivas Atrasadas</span>
+                </S.ResumoItem>
+              )}
+            </div>
+          </S.Card>
+        )}
+
+        {(isAdmin || isExecutor) &&
+          preventivosAgrupados.filter((grupo) => {
+            const servico = servicos.find((s) => s._id === grupo.id);
+            if (!servico || !servico.ativo) return false;
+            return grupo.os.some((o) => o.situacao !== "CONCLUÍDO");
+          }).length > 0 && (
+            <S.Card
+              style={{ maxWidth: "100%", flex: "1 1 100%", overflow: "hidden" }}
+            >
+              <h3 style={{ marginBottom: "16px" }}>Manutenções Preventivas</h3>
+              <div
                 style={{
-                  background: "transparent",
-                  border: "1px dashed #3b82f6",
-                  color: "#3b82f6",
-                  padding: "6px 12px",
-                  borderRadius: "6px",
-                  fontSize: "12px",
-                  cursor: "pointer",
                   display: "flex",
-                  alignItems: "center",
-                  gap: "5px",
+                  flexDirection: "column",
+                  gap: "10px",
+                  maxHeight: "420px",
+                  overflowY: "auto",
+                  paddingRight: "4px",
                 }}
               >
-                <Plus size={14} /> Configurar Nova Preventiva
-              </button>
-            </div>
+                {preventivosAgrupados
+                  .filter((grupo) => {
+                    const servico = servicos.find((s) => s._id === grupo.id);
+                    if (!servico || !servico.ativo) return false;
+                    return grupo.os.some((o) => o.situacao !== "CONCLUÍDO");
+                  })
+                  .map((grupo) => {
+                    const isExpanded = expandedServico === grupo.id;
+                    const emProcesso = grupo.os.filter(
+                      (o) => o.situacao === "EM PROCESSO",
+                    ).length;
+                    const concluidas = grupo.os.filter(
+                      (o) => o.situacao === "CONCLUÍDO",
+                    ).length;
 
-            <S.GridAlertas>
-              {minhasRotinasPendentes.map((rotina) => {
-                const dias = calcularDiasRestantes(rotina.proximaExecucao);
-
-                return (
-                  <S.AlertaCard key={rotina._id} isVencido={dias <= 0}>
-                    <div className="info">
-                      <div className="icon-box">
-                        <Calendar size={20} />
-                      </div>
-                      <div>
-                        <h4>{rotina.nome}</h4>
-                        <p>
-                          {rotina.setor} • {rotina.periodicidadeDias} dias
-                        </p>
-
-                        <div style={{ marginTop: "8px" }}>
-                          <span className="status-dia">
-                            {dias === 0
-                              ? "⚠️ Vence hoje!"
-                              : dias < 0
-                              ? `🚨 Atrasado há ${Math.abs(dias)} dias`
-                              : `⏳ Faltam ${dias} dias`}
-                          </span>
-
-                          {rotina.ultimaExecucao && (
-                            <span
+                    return (
+                      <div key={grupo.id}>
+                        <div
+                          onClick={() =>
+                            setExpandedServico(isExpanded ? null : grupo.id)
+                          }
+                          style={{
+                            background: "#18181b",
+                            border: `1px solid ${
+                              isExpanded ? "#3b82f6" : "#27272a"
+                            }`,
+                            borderRadius: isExpanded ? "10px 10px 0 0" : "10px",
+                            padding: "14px 18px",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "12px",
+                            transition: "border-color 0.2s",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "3px",
+                              flex: 1,
+                              minWidth: 0,
+                            }}
+                          >
+                            <strong
                               style={{
-                                display: "block",
-                                fontSize: "10px",
-                                color: "#71717a",
-                                marginTop: "4px",
+                                fontSize: "14px",
+                                color: "#fafafa",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
                               }}
                             >
-                              Última execução:{" "}
-                              {new Date(
-                                rotina.ultimaExecucao
-                              ).toLocaleDateString()}
+                              {grupo.nome}
+                            </strong>
+                            <span
+                              style={{ fontSize: "12px", color: "#71717a" }}
+                            >
+                              {grupo.setor} • {grupo.equipamento}
+                              {grupo.periodicidadeDias &&
+                                ` • A cada ${grupo.periodicidadeDias} dias`}
+                              {grupo.tempoExecucao &&
+                                ` • Exec: ${grupo.tempoExecucao}d`}
                             </span>
-                          )}
+                            <span
+                              style={{ fontSize: "11px", color: "#71717a" }}
+                            >
+                              Executor: {grupo.executor || "Não definido"}
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: "6px",
+                              alignItems: "center",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {emProcesso > 0 && (
+                              <span
+                                style={{
+                                  background: "rgba(245,158,11,0.1)",
+                                  color: "#f59e0b",
+                                  fontSize: "11px",
+                                  fontWeight: 600,
+                                  padding: "3px 8px",
+                                  borderRadius: "999px",
+                                }}
+                              >
+                                {emProcesso} processo
+                              </span>
+                            )}
+                            <span
+                              style={{
+                                background: "rgba(16,185,129,0.1)",
+                                color: "#10b981",
+                                fontSize: "11px",
+                                fontWeight: 600,
+                                padding: "3px 8px",
+                                borderRadius: "999px",
+                              }}
+                            >
+                              {concluidas} concluída
+                              {concluidas !== 1 ? "s" : ""}
+                            </span>
+                            <span
+                              style={{
+                                color: "#71717a",
+                                fontSize: "16px",
+                                marginLeft: "4px",
+                              }}
+                            >
+                              {isExpanded ? "▲" : "▼"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isExpanded && (
+                          <div
+                            style={{
+                              background: "#111113",
+                              border: "1px solid #3b82f6",
+                              borderTop: "none",
+                              borderRadius: "0 0 10px 10px",
+                              width: "100%",
+                            }}
+                          >
+                            <div
+                              style={{
+                                overflowX: "auto",
+                                overflowY: "auto",
+                                maxHeight: "300px",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "grid",
+                                  gridTemplateColumns:
+                                    "70px 1fr 100px 100px 110px 110px",
+                                  padding: "8px 16px",
+                                  borderBottom: "1px solid #27272a",
+                                  fontSize: "11px",
+                                  fontWeight: 600,
+                                  color: "#71717a",
+                                  textTransform: "uppercase",
+                                  letterSpacing: "0.05em",
+                                  minWidth: "580px",
+                                }}
+                              >
+                                <span>#OS</span>
+                                <span>Descrição</span>
+                                <span>Abertura</span>
+                                <span>Fechamento</span>
+                                <span>Dias p/ Exec </span>
+                                <span>Status</span>
+                              </div>
+
+                              {/* Linhas */}
+                              {grupo.os
+                                .sort(
+                                  (a, b) =>
+                                    new Date(b.dataAbertura) -
+                                    new Date(a.dataAbertura),
+                                )
+                                .map((os) => {
+                                  const statusColor = {
+                                    "EM ABERTO": {
+                                      bg: "rgba(59,130,246,0.1)",
+                                      text: "#3b82f6",
+                                    },
+                                    "EM PROCESSO": {
+                                      bg: "rgba(245,158,11,0.1)",
+                                      text: "#f59e0b",
+                                    },
+                                    "PRONTO PARA FINALIZAÇÃO": {
+                                      bg: "rgba(168,85,247,0.1)",
+                                      text: "#a855f7",
+                                    },
+                                    CONCLUÍDO: {
+                                      bg: "rgba(16,185,129,0.1)",
+                                      text: "#10b981",
+                                    },
+                                  }[os.situacao] ?? {
+                                    bg: "rgba(113,113,122,0.1)",
+                                    text: "#71717a",
+                                  };
+
+                                  const renderDiasParaProcesso = () => {
+                                    if (
+                                      os.situacao !== "EM ABERTO" ||
+                                      os.diasParaProcesso === null ||
+                                      os.diasParaProcesso === undefined
+                                    ) {
+                                      return (
+                                        <span style={{ color: "#71717a" }}>
+                                          —
+                                        </span>
+                                      );
+                                    }
+                                    if (os.diasParaProcesso <= 0) {
+                                      return (
+                                        <span
+                                          style={{
+                                            color: "#ef4444",
+                                            fontWeight: 600,
+                                          }}
+                                        >
+                                          Hoje
+                                        </span>
+                                      );
+                                    }
+                                    return (
+                                      <span
+                                        style={{
+                                          color:
+                                            os.diasParaProcesso <= 3
+                                              ? "#f59e0b"
+                                              : "#10b981",
+                                          fontWeight: 600,
+                                        }}
+                                      >
+                                        {os.diasParaProcesso}d
+                                      </span>
+                                    );
+                                  };
+
+                                  return (
+                                    <div
+                                      key={os._id}
+                                      style={{
+                                        display: "grid",
+                                        gridTemplateColumns:
+                                          "70px 1fr 100px 100px 110px 110px",
+                                        padding: "10px 16px",
+                                        borderBottom: "1px solid #1c1c1f",
+                                        fontSize: "13px",
+                                        alignItems: "center",
+                                        minWidth: "580px",
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          fontWeight: 700,
+                                          color: "#a1a1aa",
+                                        }}
+                                      >
+                                        #{os.numeroOS}
+                                      </span>
+                                      <span
+                                        style={{
+                                          color: "#fafafa",
+                                          overflow: "hidden",
+                                          textOverflow: "ellipsis",
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        {os.descricaoAbertura}
+                                      </span>
+                                      <span
+                                        style={{
+                                          color: "#71717a",
+                                          fontSize: "12px",
+                                        }}
+                                      >
+                                        {os.dataAbertura
+                                          ? new Date(
+                                              os.dataAbertura,
+                                            ).toLocaleDateString("pt-BR")
+                                          : "—"}
+                                      </span>
+                                      <span
+                                        style={{
+                                          color: "#71717a",
+                                          fontSize: "12px",
+                                        }}
+                                      >
+                                        {os.dataFechamento
+                                          ? new Date(
+                                              os.dataFechamento,
+                                            ).toLocaleDateString("pt-BR")
+                                          : "—"}
+                                      </span>
+                                      <span style={{ fontSize: "12px" }}>
+                                        {renderDiasParaProcesso()}
+                                      </span>
+                                      {/* ✅ novo */}
+                                      <span
+                                        style={{
+                                          background: statusColor.bg,
+                                          color: statusColor.text,
+                                          fontSize: "10px",
+                                          fontWeight: 600,
+                                          padding: "3px 6px",
+                                          borderRadius: "999px",
+                                          whiteSpace: "nowrap",
+                                          display: "inline-block",
+                                        }}
+                                      >
+                                        {os.situacao}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+
+                              {grupo.os.length === 0 && (
+                                <div
+                                  style={{
+                                    padding: "16px",
+                                    textAlign: "center",
+                                    color: "#71717a",
+                                    fontSize: "13px",
+                                  }}
+                                >
+                                  Nenhuma OS criada ainda.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </S.Card>
+          )}
+
+        {!isAdmin && minhasRotinasPendentes.length > 0 && (
+          <S.AlertSection>
+            {servicos.filter((s) => s.ativo).length === 0 ? null : (
+              <S.GridAlertas>
+                {minhasRotinasPendentes.map((rotina) => {
+                  const dias = calcularDiasRestantes(rotina.proximaExecucao);
+                  return (
+                    <S.AlertaCard key={rotina._id} isVencido={dias <= 0}>
+                      <div className="info">
+                        <div className="icon-box">
+                          <Calendar size={20} />
+                        </div>
+                        <div>
+                          <h4>{rotina.nome}</h4>
+                          <p>
+                            {rotina.setor} • {rotina.equipamento} • a cada{" "}
+                            {rotina.periodicidadeDias} dias
+                          </p>
+                          <p
+                            style={{
+                              fontSize: "11px",
+                              color: "#71717a",
+                              marginTop: "2px",
+                            }}
+                          >
+                            Executor: {rotina.executorPadrao}
+                            {rotina.tempoExecucao &&
+                              ` • Exec: ${rotina.tempoExecucao} dia(s)`}
+                          </p>
+                          <div style={{ marginTop: "8px" }}>
+                            <span className="status-dia">
+                              {dias === 0
+                                ? "⚠️ OS será criada hoje!"
+                                : dias < 0
+                                  ? `🚨 Atrasado — OS será criada no próximo ciclo`
+                                  : `⏳ Próxima OS em ${dias} dia${
+                                      dias > 1 ? "s" : ""
+                                    }`}
+                            </span>
+                            {rotina.ultimaExecucao && (
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: "10px",
+                                  color: "#71717a",
+                                  marginTop: "4px",
+                                }}
+                              >
+                                Última execução:{" "}
+                                {new Date(
+                                  rotina.ultimaExecucao,
+                                ).toLocaleDateString("pt-BR")}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-
-                    <button
-                      className="btn-done"
-                      onClick={() =>
-                        handleConcluirRotina(rotina._id, rotina.nome)
-                      }
-                    >
-                      Marcar como Concluído
-                    </button>
-                  </S.AlertaCard>
-                );
-              })}
-            </S.GridAlertas>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          color:
+                            dias <= 0
+                              ? "#ef4444"
+                              : dias <= 3
+                                ? "#f59e0b"
+                                : "#10b981",
+                          fontWeight: 600,
+                          background:
+                            dias <= 0
+                              ? "rgba(239,68,68,0.1)"
+                              : dias <= 3
+                                ? "rgba(245,158,11,0.1)"
+                                : "rgba(16,185,129,0.1)",
+                          padding: "4px 10px",
+                          borderRadius: "999px",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {dias <= 0
+                          ? "🤖 Automático"
+                          : `📅 ${new Date(
+                              rotina.proximaExecucao,
+                            ).toLocaleDateString("pt-BR")}`}
+                      </span>
+                    </S.AlertaCard>
+                  );
+                })}
+              </S.GridAlertas>
+            )}
           </S.AlertSection>
         )}
+
         {(isSolicitanteLogado || isAdmin) && (
           <S.Card>
             <h3>Abrir Nova OS</h3>
             <p>PRÓXIMA OS DISPONÍVEL:</p>
             <S.ProximaOS>#{nextNumber || "..."}</S.ProximaOS>
-
             <S.CardActionWrapper>
               <S.BotaoCard
                 onClick={() => {
@@ -954,16 +1561,14 @@ export default function Home() {
                 {renderCardSolicitantes("Minhas pendências como solicitante")}
               </>
             )}
-
             {isExecutor && !isSolicitanteLogado && (
               <>
                 {renderCardExecutores("Minhas pendências")}
                 {renderCardSolicitantes(
-                  "Solicitantes referentes as minhas OS's"
+                  "Solicitantes referentes as minhas OS's",
                 )}
               </>
             )}
-
             {isSolicitanteLogado && !isExecutor && (
               <>
                 {renderCardSolicitantes("Minhas pendências")}
@@ -973,6 +1578,12 @@ export default function Home() {
           </>
         )}
 
+        <ModalDashboard
+          isOpen={isModalResumoOpen}
+          onClose={() => setIsModalResumoOpen(false)}
+          title={dadosModalResumo.title}
+          ordensFiltradas={dadosModalResumo.lista}
+        />
         <ModalBase
           isOpen={isModalOSOpen}
           onClose={() => setIsModalOSOpen(false)}
@@ -984,6 +1595,7 @@ export default function Home() {
           isLoading={isCreating}
         />
         <ModalBase
+          key={`modal-fechamento-${osAtual?._id}`}
           isOpen={modalFechamentoAberto}
           onClose={() => setModalFechamentoAberto(false)}
           title={`OS #${osAtual?.numeroOS}`}
@@ -1023,7 +1635,6 @@ export default function Home() {
               setTimeout(() => setModalFechamentoAberto(true), 150);
               return;
             }
-
             if (isSolicitante === "Solicitante" || isDonoDaOS || isAdmin) {
               if (!isDonoDaOS && !isAdmin) {
                 return Swal.fire({
@@ -1033,7 +1644,6 @@ export default function Home() {
                   icon: "info",
                 });
               }
-
               setOsAtual(os);
               setDadosModal({
                 ...os,
@@ -1046,11 +1656,6 @@ export default function Home() {
               setTimeout(() => setModalFechamentoAberto(true), 150);
             }
           }}
-        />
-        <ModalAdicionarServico
-          isOpen={isModalFrequenteOpen}
-          onClose={() => setIsModalFrequenteOpen(false)}
-          opcoes={opcoes || { setores: [], executores: [] }}
         />
       </S.HomeContainer>
     </div>

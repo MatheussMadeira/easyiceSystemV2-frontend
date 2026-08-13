@@ -3,6 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import api from "../../services/api";
 import MenuGlobal from "../../components/MenuHamburguer/menu.jsx";
 import * as S from "./styles";
+import { DatePicker, ConfigProvider, theme } from "antd";
+import ptBR from "antd/lib/locale/pt_BR";
+import dayjs from "dayjs";
+import ModalDashboard from "../../components/ModalDashboard/ModalDashboard.jsx";
 import {
   BarChart,
   Bar,
@@ -26,18 +30,53 @@ import {
 } from "lucide-react";
 
 const DashboardOS = () => {
-  const [limite, setLimite] = useState(100);
-
+  const [datas, setDatas] = useState({
+    dataInicio: dayjs().startOf("month").format("YYYY-MM-DD"),
+    dataFim: dayjs().endOf("month").format("YYYY-MM-DD"),
+  });
   const { data: ordens = [], isLoading } = useQuery({
-    queryKey: ["ordens", { limite }],
+    queryKey: ["ordens", datas],
     queryFn: async () => {
       const res = await api.get("/os", {
-        params: { limit: limite },
+        params: {
+          dataInicio: datas.dataInicio,
+          dataFim: datas.dataFim,
+        },
       });
       return res.data;
     },
-    placeholderData: (previousData) => previousData,
+    staleTime: 0,
   });
+  const [buscaEquipamento, setBuscaEquipamento] = useState("");
+  const [isModalDestaqueOpen, setIsModalDestaqueOpen] = useState(false);
+  const [dadosModalDestaque, setDadosModalDestaque] = useState({
+    title: "",
+    lista: [],
+  });
+
+  const abrirDetalhesStatus = (statusNome) => {
+    let filtradas = [];
+
+    if (statusNome === "TOTAL") {
+      filtradas = ordens;
+    } else {
+      filtradas = ordens.filter(
+        (os) =>
+          os.situacao?.toString().toUpperCase().trim() ===
+          statusNome.toUpperCase().trim()
+      );
+    }
+
+    setDadosModalDestaque({
+      title:
+        statusNome === "TOTAL"
+          ? "Todas as OS do Período"
+          : `OS Status: ${statusNome}`,
+      lista: filtradas,
+    });
+    setIsModalDestaqueOpen(true);
+  };
+  const { RangePicker } = DatePicker;
   const formatarTempo = (minutos) => {
     if (minutos < 60) return `${minutos}min`;
     const horas = Math.floor(minutos / 60);
@@ -45,12 +84,9 @@ const DashboardOS = () => {
     return `${horas}h ${minRestantes}m`;
   };
   const stats = useMemo(() => {
-    const qtdParaFiltrar = limite > 0 ? limite : 1;
-
-    const ultimasOrdens = ordens
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .slice(0, qtdParaFiltrar);
-
+    const ultimasOrdens = [...ordens].sort(
+      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+    );
     const normalizarPalavra = (txt) =>
       txt ? txt.toString().toUpperCase().trim() : "OUTROS";
 
@@ -64,11 +100,19 @@ const DashboardOS = () => {
     const emProcesso = ultimasOrdens.filter(
       (os) => os.situacao === "EM PROCESSO"
     ).length;
+    const prontoParaFinalizacao = ultimasOrdens.filter(
+      (os) => os.situacao === "PRONTO PARA FINALIZAÇÃO"
+    ).length;
 
     const dadosPizza = [
       { name: "Concluído", value: concluidas, color: "#10b981" },
       { name: "Em Aberto", value: emAberto, color: "#f59e0b" },
       { name: "Em Processo", value: emProcesso, color: "#3b82f6" },
+      {
+        name: "Pronto para finalizar",
+        value: prontoParaFinalizacao,
+        color: "#a0b910",
+      },
     ];
 
     const prioridadeMap = ultimasOrdens.reduce((acc, os) => {
@@ -91,6 +135,7 @@ const DashboardOS = () => {
         const nome = normalizarPalavra(os.executor);
         acc[nome] = (acc[nome] || 0) + 1;
       }
+
       return acc;
     }, {});
 
@@ -111,10 +156,30 @@ const DashboardOS = () => {
       .slice(0, 5);
 
     const setoresMap = ultimasOrdens.reduce((acc, os) => {
-      const nome = normalizarPalavra(os.setor);
-      acc[nome] = (acc[nome] || 0) + 1;
+      const nomeSetor = normalizarPalavra(os.setor);
+      const status = os.situacao?.toUpperCase().trim() || "OUTROS";
+
+      if (!acc[nomeSetor]) {
+        acc[nomeSetor] = {
+          name: nomeSetor,
+          "EM ABERTO": 0,
+          "EM PROCESSO": 0,
+          "PRONTO PARA FINALIZAÇÃO": 0,
+          CONCLUÍDO: 0,
+          total: 0,
+        };
+      }
+
+      if (acc[nomeSetor][status] !== undefined) {
+        acc[nomeSetor][status]++;
+      }
+      acc[nomeSetor].total++;
+
       return acc;
     }, {});
+    const dadosBarrasSetor = Object.values(setoresMap).sort(
+      (a, b) => b.total - a.total
+    );
 
     const dadosBarras = Object.keys(setoresMap)
       .map((name) => ({ name, quantidade: setoresMap[name] }))
@@ -129,16 +194,13 @@ const DashboardOS = () => {
       );
 
       ordensParaFiltrar.forEach((os) => {
-        // Filtramos apenas as que têm as duas datas para não sujar o log
         if (os.dataParaConcluir && os.dataFechamento) {
           const inicio = new Date(os.dataParaConcluir);
           const fim = new Date(os.dataFechamento);
 
-          // Calculando a diferença bruta
           const diffMs = fim.getTime() - inicio.getTime();
           const diffMinutos = Math.floor(diffMs / 60000);
 
-          // LOG INDIVIDUAL POR OS
           console.log(`OS #${os.numeroOS} | Solicitante: ${os.solicitante}`);
           console.log(
             `  > Pronto em: ${
@@ -172,14 +234,47 @@ const DashboardOS = () => {
       const resultadoFinal = Object.values(dados).map((item, index) => ({
         name: Object.keys(dados)[index],
         media: Math.round(item.totalMinutos / item.qtd),
+        quantidadeOS: item.qtd,
       }));
-
-      console.log("Resultado Final para o Gráfico:", resultadoFinal);
-      console.log("--------------------------------");
 
       return resultadoFinal.sort((a, b) => b.media - a.media);
     };
+    console.log("Status únicos encontrados nas OS:", [
+      ...new Set(ultimasOrdens.map((os) => os.situacao)),
+    ]);
+    const equipamentosMap = ultimasOrdens.reduce((acc, os) => {
+      const equip = (os.equipamento || "Não informado")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, " ");
 
+      const setor = (os.setor || "Sem setor")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, " ");
+
+      const chave = `${equip}__${setor}`;
+
+      if (!acc[chave]) {
+        acc[chave] = {
+          nome: equip,
+          setor: setor,
+          total: 0,
+          concluidas: 0,
+          abertas: 0,
+          emProcesso: 0,
+        };
+      }
+      acc[chave].total++;
+      if (os.situacao === "CONCLUÍDO") acc[chave].concluidas++;
+      else if (os.situacao === "EM ABERTO") acc[chave].abertas++;
+      else if (os.situacao === "EM PROCESSO") acc[chave].emProcesso++;
+
+      return acc;
+    }, {});
+    const rankingEquipamentos = Object.values(equipamentosMap).sort(
+      (a, b) => b.total - a.total
+    );
     return {
       total,
       concluidas,
@@ -189,12 +284,13 @@ const DashboardOS = () => {
       dadosBarras,
       dadosPrioridade,
       rankingExecutores,
+      prontoParaFinalizacao,
+      dadosBarrasSetor,
       rankingSolicitantes,
+      rankingEquipamentos,
       dadosAprovacao: prepararDadosGrafico(ultimasOrdens),
     };
-  }, [ordens]);
-
-  if (isLoading) return <S.Loading>Carregando Dashboard...</S.Loading>;
+  }, [ordens, datas]);
 
   return (
     <S.Container>
@@ -204,24 +300,44 @@ const DashboardOS = () => {
           <div>
             <h1>Dashboard Gerencial</h1>
             <p>
-              Análise baseada nas últimas <strong>{stats.total}</strong> ordens
-              de serviço
+              Análise do período:{" "}
+              <strong>{dayjs(datas.dataInicio).format("DD/MM/YYYY")}</strong>{" "}
+              até <strong>{dayjs(datas.dataFim).format("DD/MM/YYYY")}</strong>
             </p>
           </div>
 
           <S.FiltroContainer>
             <S.FiltroGroup>
-              <S.FiltroLabel>Quantidade de OS</S.FiltroLabel>
-              <S.InputWrapper>
-                <S.InputLimite
-                  type="number"
-                  min="1"
-                  max={ordens.length}
-                  value={limite}
-                  onChange={(e) => setLimite(Number(e.target.value))}
+              <S.FiltroLabel>Período de Análise</S.FiltroLabel>
+              <ConfigProvider
+                locale={ptBR}
+                theme={{
+                  algorithm: theme.darkAlgorithm,
+                  token: {
+                    colorPrimary: "#3b82f6",
+                    colorBgContainer: "#18181b",
+                  },
+                }}
+              >
+                <RangePicker
+                  value={[dayjs(datas.dataInicio), dayjs(datas.dataFim)]}
+                  format="DD/MM/YYYY"
+                  allowClear={false}
+                  onChange={(val) => {
+                    if (val) {
+                      setDatas({
+                        dataInicio: val[0].format("YYYY-MM-DD"),
+                        dataFim: val[1].format("YYYY-MM-DD"),
+                      });
+                    }
+                  }}
+                  style={{
+                    backgroundColor: "#18181b",
+                    border: "1px solid #27272a",
+                    height: "40px",
+                  }}
                 />
-                <span>de {ordens.length}</span>
-              </S.InputWrapper>
+              </ConfigProvider>
             </S.FiltroGroup>
           </S.FiltroContainer>
         </S.Header>
@@ -236,7 +352,12 @@ const DashboardOS = () => {
               <h3>{stats.total} OS</h3>
             </div>
           </S.Card>
-          <S.Card color="#10b981">
+          <S.Card
+            color="#10b981"
+            onClick={() => abrirDetalhesStatus("CONCLUÍDO")}
+            style={{ cursor: "pointer" }}
+          >
+            {" "}
             <div className="icon">
               <CheckCircle size={24} />
             </div>
@@ -245,7 +366,12 @@ const DashboardOS = () => {
               <h3>{stats.concluidas}</h3>
             </div>
           </S.Card>
-          <S.Card color="#f59e0b">
+          <S.Card
+            color="#f59e0b"
+            onClick={() => abrirDetalhesStatus("EM ABERTO")}
+            style={{ cursor: "pointer" }}
+          >
+            {" "}
             <div className="icon">
               <Clock size={24} />
             </div>
@@ -254,7 +380,12 @@ const DashboardOS = () => {
               <h3>{stats.emAberto}</h3>
             </div>
           </S.Card>
-          <S.Card color="#3b82f6">
+          <S.Card
+            color="#3b82f6"
+            onClick={() => abrirDetalhesStatus("EM PROCESSO")}
+            style={{ cursor: "pointer" }}
+          >
+            {" "}
             <div className="icon">
               <AlertTriangle size={24} />
             </div>
@@ -263,11 +394,109 @@ const DashboardOS = () => {
               <h3>{stats.emProcesso}</h3>
             </div>
           </S.Card>
+          <S.Card
+            color="#a0b910"
+            onClick={() => abrirDetalhesStatus("PRONTO PARA FINALIZAÇÃO")}
+            style={{ cursor: "pointer" }}
+          >
+            {" "}
+            <div className="icon">
+              <CheckCircle size={24} />
+            </div>
+            <div>
+              <span>Pronto para finalizar</span>
+              <h3>{stats.prontoParaFinalizacao}</h3>
+            </div>
+          </S.Card>
         </S.GridCards>
 
+        <S.GridFullWidth>
+          <S.ChartBox>
+            <div style={{ marginBottom: "20px" }}>
+              <h3>Status das Ordens por Setor</h3>
+              <p style={{ fontSize: "11px", color: "#71717a" }}>
+                Detalhamento por departamento no período selecionado
+              </p>
+            </div>
+
+            <ResponsiveContainer width="100%" height={400}>
+              <BarChart
+                data={stats.dadosBarrasSetor}
+                margin={{ top: 20, right: 30, left: 0, bottom: 20 }}
+                barGap={4}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#27272a"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="name"
+                  stroke="#a1a1aa"
+                  fontSize={10}
+                  tickLine={false}
+                  axisLine={false}
+                  interval={0}
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                />
+                <YAxis
+                  stroke="#a1a1aa"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: "rgba(255, 255, 255, 0.05)" }}
+                  contentStyle={{
+                    backgroundColor: "#18181b",
+                    border: "1px solid #3f3f46",
+                    borderRadius: "8px",
+                  }}
+                />
+                <Legend
+                  verticalAlign="top"
+                  align="right"
+                  iconType="circle"
+                  wrapperStyle={{ paddingBottom: "20px" }}
+                />
+
+                <Bar
+                  dataKey="EM ABERTO"
+                  name="Aberto"
+                  fill="#f59e0b"
+                  radius={[3, 3, 0, 0]}
+                  barSize={15}
+                />
+                <Bar
+                  dataKey="EM PROCESSO"
+                  name="Em Processo"
+                  fill="#3b82f6"
+                  radius={[3, 3, 0, 0]}
+                  barSize={15}
+                />
+                <Bar
+                  dataKey="PRONTO PARA FINALIZAÇÃO"
+                  name="Pronto"
+                  fill="#a0b910"
+                  radius={[3, 3, 0, 0]}
+                  barSize={15}
+                />
+                <Bar
+                  dataKey="CONCLUÍDO"
+                  name="Concluído"
+                  fill="#10b981"
+                  radius={[3, 3, 0, 0]}
+                  barSize={15}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </S.ChartBox>
+        </S.GridFullWidth>
         <S.GridCharts>
           <S.ChartBox>
-            <h3>Distribuição por Situação</h3>
+            <h3>Distribuição Geral por Situação</h3>
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
                 <Pie
@@ -276,7 +505,6 @@ const DashboardOS = () => {
                   outerRadius={80}
                   paddingAngle={5}
                   dataKey="value"
-                  isAnimationActive={false}
                 >
                   {stats.dadosPizza.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
@@ -289,65 +517,26 @@ const DashboardOS = () => {
           </S.ChartBox>
 
           <S.ChartBox>
-            <h3>OS por Setor</h3>
+            <h3>Tempo Médio de Aprovação</h3>
             <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={stats.dadosBarras} isAnimationActive={false}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                <XAxis dataKey="name" stroke="#a1a1aa" fontSize={12} />
-                <YAxis stroke="#a1a1aa" fontSize={12} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#18181b",
-                    border: "1px solid #3f3f46",
-                  }}
-                />
-                <Bar
-                  dataKey="quantidade"
-                  fill="#3b82f6"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </S.ChartBox>
-        </S.GridCharts>
-        <S.GridFullWidth>
-          <S.ChartBox>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "20px",
-              }}
-            >
-              <h3>Tempo Médio para Aprovação Final</h3>
-              <span style={{ fontSize: "12px", color: "#71717a" }}>
-                Métrica: Tempo decorrido entre o término técnico e o aceite
-              </span>
-            </div>
-
-            <ResponsiveContainer width="100%" height={350}>
               <BarChart
                 data={stats.dadosAprovacao}
                 layout="vertical"
-                margin={{ left: 40, right: 80 }}
+                margin={{ left: 20, right: 40 }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="#27272a"
                   horizontal={false}
                 />
-
                 <XAxis type="number" hide />
-
                 <YAxis
                   dataKey="name"
                   type="category"
                   stroke="#a1a1aa"
-                  fontSize={12}
-                  width={120}
+                  fontSize={10}
+                  width={80}
                 />
-
                 <Tooltip
                   cursor={{ fill: "#27272a" }}
                   contentStyle={{
@@ -357,7 +546,6 @@ const DashboardOS = () => {
                     boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.5)",
                   }}
                   itemStyle={{
-                    color: "#fafafa",
                     fontSize: "12px",
                     fontWeight: "500",
                   }}
@@ -366,24 +554,49 @@ const DashboardOS = () => {
                     marginBottom: "4px",
                     fontWeight: "bold",
                   }}
-                  formatter={(value) => [formatarTempo(value), "Média"]}
+                  content={({ active, payload, label }) => {
+                    if (active && payload && payload.length) {
+                      const data = payload[0].payload;
+                      return (
+                        <div
+                          style={{
+                            backgroundColor: "#18181b",
+                            padding: "10px",
+                            border: "1px solid #3f3f46",
+                            borderRadius: "8px",
+                          }}
+                        >
+                          <p
+                            style={{
+                              color: "#a1a1aa",
+                              marginBottom: "4px",
+                              fontWeight: "bold",
+                            }}
+                          >
+                            {label}
+                          </p>
+                          <p style={{ color: "#fafafa", margin: 0 }}>
+                            Média:{" "}
+                            <span style={{ color: payload[0].color }}>
+                              {formatarTempo(data.media)}
+                            </span>
+                          </p>
+                          <p
+                            style={{
+                              color: "#71717a",
+                              fontSize: "13px",
+                              margin: "4px 0 0 0",
+                            }}
+                          >
+                            Total de OS: <strong>{data.quantidadeOS}</strong>
+                          </p>
+                        </div>
+                      );
+                    }
+                    return null;
+                  }}
                 />
-
-                <Bar dataKey="media" radius={[0, 4, 4, 0]} barSize={20}>
-                  <LabelList
-                    dataKey="media"
-                    position="right"
-                    content={(props) => (
-                      <text
-                        x={props.x + props.width + 5}
-                        y={props.y + props.height / 2 + 4}
-                        fill="#a1a1aa"
-                        fontSize={11}
-                      >
-                        {formatarTempo(props.value)}
-                      </text>
-                    )}
-                  />
+                <Bar dataKey="media" radius={[0, 4, 4, 0]} barSize={15}>
                   {stats.dadosAprovacao.map((entry, index) => (
                     <Cell
                       key={`cell-${index}`}
@@ -399,6 +612,135 @@ const DashboardOS = () => {
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
+          </S.ChartBox>
+        </S.GridCharts>
+        <S.GridFullWidth>
+          <S.ChartBox>
+            {/* Header */}
+            <S.EquipHeader>
+              <div>
+                <h3>Recorrência por Equipamento</h3>
+                <p style={{ fontSize: "11px", color: "#71717a" }}>
+                  {stats.rankingEquipamentos.length} equipamentos com OS no
+                  período
+                </p>
+              </div>
+              <S.EquipSearch>
+                <input
+                  placeholder="Buscar equipamento..."
+                  value={buscaEquipamento}
+                  onChange={(e) => setBuscaEquipamento(e.target.value)}
+                />
+              </S.EquipSearch>
+            </S.EquipHeader>
+
+            {/* Tabela */}
+            <S.EquipTableWrapper>
+              <S.EquipTable>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Equipamento e Setor</th>
+                    <th style={{ textAlign: "center" }}>Total</th>
+                    <th style={{ textAlign: "center" }}>Concluídas</th>
+                    <th style={{ textAlign: "center" }}>Em Aberto</th>
+                    <th style={{ textAlign: "center" }}>Em Processo</th>
+                    <th>Recorrência</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.rankingEquipamentos
+                    .filter(
+                      (e) =>
+                        e.nome
+                          .toLowerCase()
+                          .includes(buscaEquipamento.toLowerCase()) ||
+                        e.setor
+                          .toLowerCase()
+                          .includes(buscaEquipamento.toLowerCase())
+                    )
+                    .map((equip, index) => {
+                      const pct =
+                        stats.total > 0
+                          ? ((equip.total / stats.total) * 100).toFixed(1)
+                          : 0;
+                      return (
+                        <S.EquipRow
+                          key={`${equip.nome}__${equip.setor}`}
+                          onClick={() => {
+                            const osDoEquip = ordens.filter(
+                              (os) =>
+                                (os.equipamento || "")
+                                  .trim()
+                                  .toUpperCase()
+                                  .replace(/\s+/g, " ") === equip.nome &&
+                                (os.setor || "")
+                                  .trim()
+                                  .toUpperCase()
+                                  .replace(/\s+/g, " ") === equip.setor
+                            );
+                            setDadosModalDestaque({
+                              title: `📋 OS — ${equip.nome}`,
+                              lista: osDoEquip,
+                            });
+                            setIsModalDestaqueOpen(true);
+                          }}
+                        >
+                          <td>
+                            <S.EquipRank $top={index < 3}>
+                              {index + 1}º
+                            </S.EquipRank>
+                          </td>
+                          <td>
+                            <strong style={{ fontSize: "13px" }}>
+                              {equip.nome}
+                            </strong>
+                            <div style={{ fontSize: "11px", color: "#71717a" }}>
+                              {equip.setor}
+                            </div>
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <S.EquipBadge $color="#a1a1aa">
+                              {equip.total}
+                            </S.EquipBadge>
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <S.EquipBadge $color="#10b981">
+                              {equip.concluidas}
+                            </S.EquipBadge>
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <S.EquipBadge $color="#f59e0b">
+                              {equip.abertas}
+                            </S.EquipBadge>
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <S.EquipBadge $color="#3b82f6">
+                              {equip.emProcesso}
+                            </S.EquipBadge>
+                          </td>
+                          <td>
+                            <S.EquipBar>
+                              <div
+                                style={{
+                                  width: `${pct}%`,
+                                  background:
+                                    equip.total > 5
+                                      ? "#ef4444"
+                                      : equip.total > 2
+                                      ? "#f59e0b"
+                                      : "#10b981",
+                                }}
+                              />
+                              <span>{pct}%</span>
+                            </S.EquipBar>
+                          </td>
+                        </S.EquipRow>
+                      );
+                    })}
+                </tbody>
+              </S.EquipTable>
+            </S.EquipTableWrapper>
           </S.ChartBox>
         </S.GridFullWidth>
         <S.GridChartsMetade>
@@ -488,6 +830,12 @@ const DashboardOS = () => {
           </S.ColunaDireitaEmpilhada>
         </S.GridChartsMetade>
       </S.Content>
+      <ModalDashboard
+        isOpen={isModalDestaqueOpen}
+        onClose={() => setIsModalDestaqueOpen(false)}
+        title={dadosModalDestaque.title}
+        ordensFiltradas={dadosModalDestaque.lista}
+      />
     </S.Container>
   );
 };

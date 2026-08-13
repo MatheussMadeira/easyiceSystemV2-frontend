@@ -11,11 +11,9 @@ export const Container = styled.div`
   z-index: 1001;
   padding: 15px;
   width: 20vw;
-  max-height: 500px;
   display: flex;
   flex-direction: column;
 
-  /* Custom Scrollbar para combinar com o tema */
   &::-webkit-scrollbar {
     width: 6px;
   }

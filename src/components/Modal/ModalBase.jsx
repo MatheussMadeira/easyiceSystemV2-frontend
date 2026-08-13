@@ -40,7 +40,30 @@ const ModalBase = ({
       }
     }
   };
+  const normalizarParaFiltro = (str) => {
+    return str
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  };
+  useEffect(() => {
+    const campoEquipamento = fields.find((f) => f.name === "equipamento");
+    const campoSetor = fields.find((f) => f.name === "setor");
+    if (campoEquipamento && campoSetor && data.equipamento) {
+      const opcaoSelecionada = campoEquipamento.options?.find(
+        (opt) =>
+          opt.label === data.equipamento || opt.value === data.equipamento
+      );
 
+      if (opcaoSelecionada && opcaoSelecionada.setor) {
+        setData((prev) => ({
+          ...prev,
+          setor: opcaoSelecionada.setor,
+        }));
+      }
+    }
+  }, [data.equipamento, fields, data.setor, setData]);
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -151,9 +174,79 @@ const ModalBase = ({
                   value={data[field.name] || ""}
                   onChange={(e) => handleChange(field.name, e.target.value)}
                 />
+              ) : field.type === "popover" ? (
+                <div style={{ position: "relative" }}>
+                  <S.InputComSeta>
+                    {" "}
+                    <input
+                      ref={(el) => (triggerRefs.current[field.name] = el)}
+                      type="text"
+                      disabled={isLoading}
+                      value={data[field.name] || ""}
+                      placeholder="Digite ou selecione..."
+                      autoComplete="off"
+                      onFocus={(e) => {
+                        e.target.select();
+                        handleAbrirSeletor(field.name);
+                      }}
+                      onChange={(e) => {
+                        handleChange(field.name, e.target.value);
+                        if (field.onChange) field.onChange(e.target.value);
+                        if (campoAberto !== field.name)
+                          setCampoAberto(field.name);
+                      }}
+                    />
+                    <span
+                      className="seta-input"
+                      onClick={() => handleAbrirSeletor(field.name)}
+                    >
+                      ▾
+                    </span>
+                  </S.InputComSeta>
+
+                  {campoAberto === field.name &&
+                    createPortal(
+                      <S.PopoverWrapper
+                        style={{
+                          position: "absolute",
+                          top: coords.top + 4,
+                          left: coords.left,
+                          width: coords.width,
+                          zIndex: 10001,
+                        }}
+                      >
+                        <SeletorGrade
+                          opcoes={field.options.filter((opt) => {
+                            const valorAtualNoEstado = data[field.name] || "";
+                            const busca =
+                              normalizarParaFiltro(valorAtualNoEstado);
+                            const label = normalizarParaFiltro(opt.label);
+                            const isValorJaSelecionado = field.options.some(
+                              (o) => o.label === valorAtualNoEstado
+                            );
+
+                            if (!busca || isValorJaSelecionado) return true;
+
+                            if (/^\d+$/.test(busca)) {
+                              return label.startsWith(busca);
+                            }
+
+                            return label.includes(busca);
+                          })}
+                          valorAtual={data[field.name]}
+                          aoSelecionar={(valor) => {
+                            handleChange(field.name, valor);
+                            setCampoAberto(null);
+                          }}
+                          onClose={() => setCampoAberto(null)}
+                        />
+                      </S.PopoverWrapper>,
+                      document.body
+                    )}
+                </div>
               ) : (
                 <input
-                  disabled={isLoading}
+                  disabled={field.disabled || isLoading}
                   type={field.type || "text"}
                   {...(field.type !== "file"
                     ? { value: data[field.name] || "" }
@@ -164,6 +257,12 @@ const ModalBase = ({
                         ? e.target.files[0]
                         : e.target.value;
                     handleChange(field.name, val);
+                  }}
+                  style={{
+                    cursor:
+                      field.disabled || isLoading ? "not-allowed" : "text",
+                    pointerEvents:
+                      field.disabled || isLoading ? "none" : "auto",
                   }}
                 />
               )}

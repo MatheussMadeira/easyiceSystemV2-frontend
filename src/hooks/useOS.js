@@ -16,7 +16,6 @@ export const useOS = (filtrosAPI = {}) => {
     refetchInterval: 15000,
   });
 
-  // 2. Buscar opções dos Selects
   const {
     data: opcoes = {
       setores: [],

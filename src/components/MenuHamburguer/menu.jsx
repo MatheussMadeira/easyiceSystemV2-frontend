@@ -3,11 +3,23 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../services/AuthProvider";
 import * as H from "./menu";
 import { useWhatsAppStatus } from "../../hooks/useWhatsappStatus";
+import {
+  Menu,
+  X,
+  LayoutDashboard,
+  ClipboardList,
+  BarChart2,
+  ScrollText,
+  Users,
+  CalendarClock,
+  Wrench,
+  User,
+  LogOut,
+} from "lucide-react";
 
 export default function MenuGlobal() {
   const navigate = useNavigate();
   const location = useLocation();
-
   const { user, logout } = useAuth();
 
   const [menuAberto, setMenuAberto] = useState(false);
@@ -26,26 +38,15 @@ export default function MenuGlobal() {
       setIsNavigating(false);
     }, 400);
   };
+
   const calcularDiasRestantes = () => {
-    const dataExpiracao = new Date("2026-06-23");
-    const hoje = new Date();
-
-    const diffTempo = dataExpiracao - hoje;
-    const diffDias = Math.ceil(diffTempo / (1000 * 60 * 60 * 24));
-
-    return diffDias > 0 ? diffDias : 0;
+    const diff = new Date("2026-06-23") - new Date();
+    const dias = Math.ceil(diff / (1000 * 60 * 60 * 24));
+    return dias > 0 ? dias : 0;
   };
 
   const dias = calcularDiasRestantes();
 
-  const getStatusKey = () => {
-    if (loading) return "loading";
-    return isOnline ? "online" : "offline";
-  };
-  const getStatusLabel = () => {
-    if (loading) return "Verificando...";
-    return isOnline ? "WhatsApp On" : "WhatsApp Off";
-  };
   return (
     <>
       {isNavigating && (
@@ -57,7 +58,7 @@ export default function MenuGlobal() {
 
       <H.TopHeader>
         <H.MenuToggle onClick={() => setMenuAberto(!menuAberto)}>
-          {menuAberto ? "✕" : "☰"}
+          {menuAberto ? <X size={22} /> : <Menu size={22} />}
         </H.MenuToggle>
       </H.TopHeader>
 
@@ -73,11 +74,12 @@ export default function MenuGlobal() {
             <H.StatusText $dias={dias}>Renovação em {dias} dias</H.StatusText>
           </H.StatusContainer>
         )}
+
         <H.MenuItem
           $active={location.pathname === "/"}
           onClick={() => handleNavigation("/")}
         >
-          🗂️ Painel
+          <LayoutDashboard size={17} /> Painel
         </H.MenuItem>
 
         {user?.funcoes?.includes("ADMIN") && (
@@ -85,7 +87,7 @@ export default function MenuGlobal() {
             $active={location.pathname === "/tabela"}
             onClick={() => handleNavigation("/tabela")}
           >
-            📊 Tabela
+            <ClipboardList size={17} /> Tabela
           </H.MenuItem>
         )}
 
@@ -94,47 +96,59 @@ export default function MenuGlobal() {
             $active={location.pathname === "/dashboard"}
             onClick={() => handleNavigation("/dashboard")}
           >
-            📈 Dashboard
+            <BarChart2 size={17} /> Dashboard
           </H.MenuItem>
         )}
+
         {user?.funcoes?.includes("ADMIN") && (
           <H.MenuItem
             $active={location.pathname === "/logs"}
             onClick={() => handleNavigation("/logs")}
           >
-            💻 Logs
+            <ScrollText size={17} /> Logs
           </H.MenuItem>
         )}
+
         {user?.funcoes?.includes("ADMIN") && (
           <H.MenuItem onClick={() => navigate("/usuarios")}>
-            👥 Gerenciar Usuários
+            <Users size={17} /> Gerenciar Usuários
           </H.MenuItem>
         )}
+
         {user?.funcoes?.includes("ADMIN") && (
           <H.MenuItem
             $active={location.pathname === "/servico"}
             onClick={() => handleNavigation("/servico")}
           >
-            🔨 Gerenciar Serviços
+            <CalendarClock size={17} /> Gerenciar Serviços
           </H.MenuItem>
         )}
+
+        {user?.funcoes?.includes("ADMIN") && (
+          <H.MenuItem
+            $active={location.pathname === "/equipamento"}
+            onClick={() => handleNavigation("/equipamento")}
+          >
+            <Wrench size={17} /> Gerenciar Equipamentos
+          </H.MenuItem>
+        )}
+
         <H.MenuItem
           $active={location.pathname === "/perfil"}
           onClick={() => handleNavigation("/perfil")}
         >
-          👤 Meu Perfil
+          <User size={17} /> Meu Perfil
         </H.MenuItem>
 
         <H.FooterConfig>
           <H.UserLabel>
             LOGADO: <strong>{user?.nome}</strong>
           </H.UserLabel>
-
           <H.MenuItem
             onClick={logout}
             style={{ color: "#ef4444", padding: "10px 0" }}
           >
-            ➜ Logout
+            <LogOut size={17} /> Logout
           </H.MenuItem>
         </H.FooterConfig>
       </H.Sidebar>

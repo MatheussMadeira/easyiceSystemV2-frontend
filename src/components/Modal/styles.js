@@ -45,7 +45,36 @@ export const PopoverWrapper = styled.div`
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
   animation: slideDownIn 0.2s ease-out;
 `;
+export const InputComSeta = styled.div`
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid ${(props) => (props.$focado ? "#3b82f6" : "#27272a")};
+  transition: border-color 0.2s;
+  background: #09090b;
 
+  input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: #fafafa;
+    padding: 10px 30px 10px 12px;
+    outline: none;
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .seta-input {
+    position: absolute;
+    right: 12px;
+    color: ${(props) => (props.$focado ? "#3b82f6" : "#71717a")};
+    pointer-events: none;
+    font-size: 14px;
+  }
+`;
 export const ModalContainer = styled.div`
   background: #09090b;
   width: 90%;
@@ -53,7 +82,6 @@ export const ModalContainer = styled.div`
   max-height: 70vh;
   border-radius: 12px;
   border: 1px solid #1f1f23;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -153,6 +181,13 @@ export const InputGroup = styled.div`
   textarea {
     min-height: 100px;
     resize: none;
+  }
+  input:disabled {
+    background-color: #09090b;
+    color: #3b82f6; /* Cor azul para destacar que é a TAG automática */
+    cursor: not-allowed;
+    opacity: 0.8;
+    border-style: dashed; /* Um estilo diferente para mostrar que é automático */
   }
 `;
 
