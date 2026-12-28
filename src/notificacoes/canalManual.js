@@ -36,15 +36,19 @@ export async function copiarTexto(texto) {
 }
 
 /**
- * Link wa.me com a mensagem preenchida. Sem telefone, abre o WhatsApp para
- * o usuário escolher o contato.
+ * Link do WhatsApp com a mensagem preenchida. Sem telefone, abre o WhatsApp
+ * para o usuário escolher o contato.
+ *
+ * Usa api.whatsapp.com/send e não wa.me: o redirecionamento do wa.me
+ * recodifica o texto e quebra emojis de 4 bytes (🚨, 📍, 👤...), que chegam
+ * como "�". O destino final é o mesmo.
  */
 export function linkWhatsApp(telefone, texto) {
   const numero = String(telefone || "").replace(/\D/g, "");
   const msg = encodeURIComponent(texto || "");
   return numero
-    ? `https://wa.me/${numero}?text=${msg}`
-    : `https://wa.me/?text=${msg}`;
+    ? `https://api.whatsapp.com/send?phone=${numero}&text=${msg}`
+    : `https://api.whatsapp.com/send?text=${msg}`;
 }
 
 export function abrirWhatsApp(telefone, texto) {
