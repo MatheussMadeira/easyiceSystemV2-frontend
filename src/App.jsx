@@ -26,75 +26,14 @@ const queryClient = new QueryClient({
   },
 });
 
-function getPascoa(ano) {
-  const a = ano % 19;
-  const b = Math.floor(ano / 100);
-  const c = ano % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const mes = Math.floor((h + l - 7 * m + 114) / 31) - 1;
-  const dia = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(ano, mes, dia);
-}
-
-function formatarData(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function getFeriados(ano) {
-  const pascoa = getPascoa(ano);
-  const carnaval2 = new Date(pascoa);
-  carnaval2.setDate(pascoa.getDate() - 48);
-  const carnaval3 = new Date(pascoa);
-  carnaval3.setDate(pascoa.getDate() - 47);
-  const sextaSanta = new Date(pascoa);
-  sextaSanta.setDate(pascoa.getDate() - 2);
-  const corpusChristi = new Date(pascoa);
-  corpusChristi.setDate(pascoa.getDate() + 60);
-
-  return new Set([
-    `${ano}-01-01`,
-    `${ano}-04-21`,
-    `${ano}-05-01`,
-    `${ano}-09-07`,
-    `${ano}-10-12`,
-    `${ano}-11-02`,
-    `${ano}-11-15`,
-    `${ano}-11-20`,
-    `${ano}-12-25`,
-    `${ano}-08-15`,
-    `${ano}-08-24`,
-    `${ano}-12-08`,
-    formatarData(carnaval2),
-    formatarData(carnaval3),
-    formatarData(sextaSanta),
-    formatarData(corpusChristi),
-  ]);
-}
-// Retorna o motivo ao invés de só true/false
 function getStatusSistema() {
   const agora = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })
+    new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }),
   );
 
-  const ano = agora.getFullYear();
   const dia = agora.getDay();
   const hora = agora.getHours();
-  const hoje = formatarData(agora);
 
-  const feriados = getFeriados(ano);
-
-  if (feriados.has(hoje)) return "feriado";
   if (dia === 0 || dia === 6) return "fimdesemana";
   if (hora < 7 || hora >= 17) return "fora_horario";
   return "aberto";
@@ -105,11 +44,6 @@ function ForaDoHorario({ motivo }) {
 
   const config =
     {
-      feriado: {
-        icon: "🎉",
-        titulo: "Feriado!",
-        msg: "O sistema não está disponível hoje pois é feriado. Aproveite o descanso!",
-      },
       fimdesemana: {
         icon: "🛋️",
         titulo: "Final de Semana",

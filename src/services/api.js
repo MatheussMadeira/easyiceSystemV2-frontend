@@ -2,6 +2,7 @@ import axios from "axios";
 
 const api = axios.create({
   baseURL: "https://easyicesystemv2-backend.onrender.com/api",
+  //baseURL: "https://easyicesystemv2-backend-production.up.railway.app/api",
   //baseURL: "http://localhost:3001/api",
 });
 
@@ -17,7 +18,7 @@ api.interceptors.request.use(
   },
   (error) => {
     return Promise.reject(error);
-  }
+  },
 );
 
 api.interceptors.response.use(
@@ -31,7 +32,7 @@ api.interceptors.response.use(
       }
     }
     return Promise.reject(error);
-  }
+  },
 );
 
 export default api;

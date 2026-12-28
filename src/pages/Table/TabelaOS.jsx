@@ -16,10 +16,14 @@ import MenuGlobal from "../../components/MenuHamburguer/menu.jsx";
 import FiltroAvancado from "../../components/FiltroAvancado/FiltroAvancado.jsx";
 import * as XLSX from "xlsx";
 import SeletorColunas from "../../components/SeletorColunas/SeletorColunas.jsx";
+import NotificacaoManualModal from "../../components/NotificacaoManual/NotificacaoManualModal.jsx";
+import { useNotificacaoManual } from "../../notificacoes/useNotificacaoManual.js";
+import { MessageCircle } from "lucide-react";
 
 const TabelaOS = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const notif = useNotificacaoManual();
   const [filtros, setFiltros] = useState({
     buscaGlobal: "",
     numeroOS: "",
@@ -114,6 +118,7 @@ const TabelaOS = () => {
     EXECUTOR: "executor",
     EQUIPAMENTO: "equipamento",
     DESCRICAO: "descricao",
+    DIAGNOSTICO: "diagnostico",
     STATUS: "status",
     PRIORIDADE: "prioridade",
     FOTO_INI: "foto_inicio",
@@ -252,6 +257,8 @@ const TabelaOS = () => {
         linha["Equipamento"] = os.equipamento;
       if (colunasVisiveis.includes(IDS_COLUNAS.DESCRICAO))
         linha["Descrição"] = os.descricaoAbertura;
+      if (colunasVisiveis.includes(IDS_COLUNAS.DIAGNOSTICO))
+        linha["Diagnóstico"] = os.diagnostico || "-";
       if (colunasVisiveis.includes(IDS_COLUNAS.STATUS))
         linha["Status"] = os.situacao;
       if (colunasVisiveis.includes(IDS_COLUNAS.PRIORIDADE))
@@ -375,23 +382,53 @@ const TabelaOS = () => {
       confirmButtonText: "Sim, deletar",
     });
 
-    if (result.isConfirmed) {
-      try {
-        await useDeleteOs(id);
-        Swal.fire(
+    if (!result.isConfirmed) return;
+
+    const remover = async (forcar) => {
+      await useDeleteOs(id, forcar);
+      Swal.fire({
+        ...swalConfig,
+        title: "Sucesso",
+        text: "Ordem de serviço removida.",
+        icon: "success",
+      });
+    };
+
+    try {
+      await remover(false);
+    } catch (err) {
+      // 409 = preventiva ainda pendente; exige confirmação extra do admin
+      if (err.response?.status === 409 && err.response?.data?.podeForcar) {
+        const confirmacao = await Swal.fire({
           ...swalConfig,
-          "Sucesso",
-          "Ordem de serviço removida.",
-          "success"
-        );
-      } catch (err) {
-        Swal.fire(
-          ...swalConfig,
-          "Acesso Negado",
-          err.response?.data?.erro || "Erro ao deletar",
-          "error"
-        );
+          title: "Atenção: preventiva pendente",
+          text: err.response.data.erro,
+          icon: "warning",
+          showCancelButton: true,
+          confirmButtonText: "Apagar mesmo assim",
+          cancelButtonText: "Cancelar",
+          confirmButtonColor: "#ef4444",
+        });
+        if (!confirmacao.isConfirmed) return;
+        try {
+          await remover(true);
+        } catch (err2) {
+          Swal.fire({
+            ...swalConfig,
+            title: "Erro",
+            text: err2.response?.data?.erro || "Erro ao deletar",
+            icon: "error",
+          });
+        }
+        return;
       }
+
+      Swal.fire({
+        ...swalConfig,
+        title: "Acesso Negado",
+        text: err.response?.data?.erro || "Erro ao deletar",
+        icon: "error",
+      });
     }
   };
   const eVideo = (url) => {
@@ -614,6 +651,9 @@ const TabelaOS = () => {
                 {colunasVisiveis.includes(IDS_COLUNAS.DESCRICAO) && (
                   <S.Th style={{ width: "500px" }}>Descrição</S.Th>
                 )}
+                {colunasVisiveis.includes(IDS_COLUNAS.DIAGNOSTICO) && (
+                  <S.Th style={{ width: "500px" }}>Diagnóstico</S.Th>
+                )}
 
                 {colunasVisiveis.includes(IDS_COLUNAS.SETOR) && (
                   <S.Th style={{ width: "200px" }}>Setor</S.Th>
@@ -778,12 +818,16 @@ const TabelaOS = () => {
                               {popoverAberto?.id === os._id &&
                                 popoverAberto?.field === "situacao" && (
                                   <SeletorGrade
-                                    opcoes={[
-                                      "EM ABERTO",
-                                      "EM PROCESSO",
-                                      "CONCLUÍDO",
-                                      "PRONTO PARA FINALIZAÇÃO",
-                                    ]}
+                                    opcoes={
+                                      os.tipo === "PREVENTIVA"
+                                        ? ["EM ABERTO", "CONCLUÍDO"]
+                                        : [
+                                            "EM ABERTO",
+                                            "EM PROCESSO",
+                                            "CONCLUÍDO",
+                                            "PRONTO PARA FINALIZAÇÃO",
+                                          ]
+                                    }
                                     valorAtual={os.situacao}
                                     aoSelecionar={(v) => {
                                       handleUpdate(os._id, "situacao", v);
@@ -802,6 +846,24 @@ const TabelaOS = () => {
                                   handleUpdate(
                                     os._id,
                                     "descricaoAbertura",
+                                    e.target.value
+                                  )
+                                }
+                              />
+                            </S.TdTexto>
+                          )}
+                          {colunasVisiveis.includes(
+                            IDS_COLUNAS.DIAGNOSTICO
+                          ) && (
+                            <S.TdTexto>
+                              <S.EditableTextarea
+                                disabled={processando}
+                                placeholder="-"
+                                defaultValue={os.diagnostico || ""}
+                                onBlur={(e) =>
+                                  handleUpdate(
+                                    os._id,
+                                    "diagnostico",
                                     e.target.value
                                   )
                                 }
@@ -1410,7 +1472,14 @@ const TabelaOS = () => {
                             </S.Td>
                           )}
                           {colunasVisiveis.includes(IDS_COLUNAS.ACOES) && (
-                            <S.Td>
+                            <S.Td style={{ whiteSpace: "nowrap" }}>
+                              <S.ActionButton
+                                onClick={() => notif.abrirDaOS(os)}
+                                title="Enviar OS: copiar para o grupo ou abrir WhatsApp com os envolvidos"
+                                style={{ color: "#25d366" }}
+                              >
+                                <MessageCircle size={16} />
+                              </S.ActionButton>
                               <S.ActionButton
                                 onClick={() => handleDelete(os._id)}
                                 disabled={processando}
@@ -1478,6 +1547,7 @@ const TabelaOS = () => {
           )
         }
       />
+      <NotificacaoManualModal {...notif.modalProps} />
     </div>
   );
 };

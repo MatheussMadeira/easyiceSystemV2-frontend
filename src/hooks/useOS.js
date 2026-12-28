@@ -10,6 +10,10 @@ export const useOS = (filtrosAPI = {}) => {
     queryKey: ["ordens", filtrosAPI],
     queryFn: async () => {
       const res = await api.get("/os", { params: filtrosAPI });
+      if (!Array.isArray(res.data)) {
+        console.error("GET /os retornou formato inesperado:", res.data);
+        return [];
+      }
       return res.data;
     },
     placeholderData: (previousData) => previousData,
@@ -95,8 +99,8 @@ export const useOS = (filtrosAPI = {}) => {
     },
   });
   const deleteMutation = useMutation({
-    mutationFn: async (id) => {
-      await api.delete(`/os/${id}`);
+    mutationFn: async ({ id, forcar = false }) => {
+      await api.delete(`/os/${id}`, { params: forcar ? { forcar: true } : {} });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ordens"] });
@@ -121,7 +125,8 @@ export const useOS = (filtrosAPI = {}) => {
     useCreateOs: createMutation.mutateAsync,
     useUpdateOs: (id, formData) => updateMutation.mutateAsync({ id, formData }),
     useUpdateInline: (id, dados) => inlineMutation.mutateAsync({ id, dados }),
-    useDeleteOs: deleteMutation.mutateAsync,
+    useDeleteOs: (id, forcar = false) =>
+      deleteMutation.mutateAsync({ id, forcar }),
     useGetOs: () => queryClient.invalidateQueries({ queryKey: ["ordens"] }),
     useLancarPecas: (numeroOS, dados) =>
       pecasMutation.mutateAsync({ numeroOS, dados }),

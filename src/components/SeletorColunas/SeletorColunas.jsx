@@ -15,6 +15,7 @@ export default function SeletorColunas({
     [IDS_COLUNAS.EXECUTOR]: "Executor",
     [IDS_COLUNAS.EQUIPAMENTO]: "Equipamento",
     [IDS_COLUNAS.DESCRICAO]: "Descrição da OS",
+    [IDS_COLUNAS.DIAGNOSTICO]: "Diagnóstico",
     [IDS_COLUNAS.STATUS]: "Status / Situação",
     [IDS_COLUNAS.PRIORIDADE]: "Prioridade",
     [IDS_COLUNAS.FOTO_INI]: "Foto de Abertura",

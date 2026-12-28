@@ -24,47 +24,6 @@ const formatarDataEntrega = (dataString) => {
   if (!ano || !mes || !dia) return "Não definida";
   return `${dia}/${mes}/${ano}`;
 };
-const handleReenviarWpp = async (os) => {
-  const prioridadeCurta = os.prioridade
-    ? os.prioridade.split(" ")[0].toUpperCase()
-    : "NORMAL";
-
-  const linkFoto = os.arquivoAbertura
-    ? `\n🖼️ *Link da Foto:* ${os.arquivoAbertura}`
-    : "\n🖼️ *Foto:* Não anexada";
-
-  const texto = (
-    `📢 *ORDEM DE SERVIÇO - #${os.numeroOS}* \n` +
-    `🔥 *PRIORIDADE:* ${prioridadeCurta}\n` +
-    `----------------------------------\n` +
-    `⚙️ *EQUIPAMENTO:* ${os.equipamento}\n` +
-    `📍 *SETOR:* ${os.setor}\n` +
-    `👤 *SOLICITANTE:* ${os.solicitante}\n` +
-    `🛠️ *EXECUTOR:* ${os.executor || "A DEFINIR"}\n` +
-    `📝 *PROBLEMA:* ${os.descricaoAbertura}\n` +
-    `📅 *ABERTA EM:* ${new Date(os.createdAt).toLocaleDateString()}\n` +
-    `🔧 *STATUS:* ${os.situacao?.toUpperCase()}\n` +
-    `----------------------------------` +
-    linkFoto +
-    `\n\n` +
-    `📅 *DATA:* ${new Date().toLocaleDateString()} às ${new Date().toLocaleTimeString(
-      [],
-      { hour: "2-digit", minute: "2-digit" }
-    )}`
-  ).trim();
-
-  if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
-    try {
-      await navigator.share({ text: texto });
-      return;
-    } catch (err) {
-      console.log("Erro no share, tentando link direto...");
-    }
-  }
-
-  const url = `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
-  window.open(url, "_blank");
-};
 const ModalExecutor = ({
   isOpen,
   onClose,
@@ -72,6 +31,7 @@ const ModalExecutor = ({
   data,
   status,
   onFinalizar,
+  onNotificar,
 }) => {
   const { user } = useAuth();
   if (!isOpen) return null;
@@ -127,12 +87,15 @@ const ModalExecutor = ({
                     </S.CardHeader>
 
                     <S.CardContent>
-                      <S.BotaoWhatsAppContainer
-                        onClick={() => handleReenviarWpp(os)}
-                      >
-                        <MessageCircle size={18} />
-                        Enviar OS via WhatsApp
-                      </S.BotaoWhatsAppContainer>
+                      {onNotificar && (
+                        <S.BotaoWhatsAppContainer
+                          onClick={() => onNotificar(os)}
+                          title="Copiar para o grupo ou abrir conversa com os envolvidos"
+                        >
+                          <MessageCircle size={18} />
+                          Enviar OS (grupo / WhatsApp)
+                        </S.BotaoWhatsAppContainer>
+                      )}
                       <S.InfoGridPrincipal>
                         <div className="info-item">
                           <label>Equipamento</label>

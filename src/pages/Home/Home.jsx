@@ -13,6 +13,9 @@ import LoadingScreen from "../../components/LoadingScreen/LoadingScreen.jsx";
 import { Calendar, AlertTriangle } from "lucide-react";
 import ModalDashboard from "../../components/ModalDashboard/ModalDashboard.jsx";
 import api from "../../services/api";
+import NotificacaoManualModal from "../../components/NotificacaoManual/NotificacaoManualModal.jsx";
+import ResumoPendentesModal from "../../components/NotificacaoManual/ResumoPendentesModal.jsx";
+import { useNotificacaoManual } from "../../notificacoes/useNotificacaoManual.js";
 
 export default function Home() {
   const navigate = useNavigate();
@@ -42,7 +45,9 @@ export default function Home() {
     try {
       const { data } = await api.get("/os/preventivas");
       setServicos(data);
-    } catch {}
+    } catch (err) {
+      console.error("Erro ao buscar serviços preventivos:", err);
+    }
   }, []);
 
   useEffect(() => {
@@ -52,6 +57,10 @@ export default function Home() {
   // ✅ Estados de modais e UI
   const [modalAberto, setModalAberto] = useState(false);
   const [modalFechamentoAberto, setModalFechamentoAberto] = useState(false);
+  // Segunda etapa do fluxo "Pronto para Finalização": só aparece depois de
+  // confirmar peças/MDO, pede o diagnóstico do problema (obrigatório, não
+  // vale pra preventiva — essa nunca chega em PRONTO PARA FINALIZAÇÃO).
+  const [etapaDiagnostico, setEtapaDiagnostico] = useState(false);
   const [modalExecutorAberto, setModalExecutorAberto] = useState(false);
   const [podeFechar, setPodeFechar] = useState(false);
   const [osFiltradas, setOsFiltradas] = useState([]);
@@ -73,6 +82,10 @@ export default function Home() {
     lista: [],
   });
 
+  // Envio manual de notificações (contingência: sem disparo automático).
+  const notif = useNotificacaoManual();
+  const [isResumoPendentesOpen, setIsResumoPendentesOpen] = useState(false);
+
   // ✅ [NOVO] Estado unificado para preventivas (uma única chamada à API)
   const [osPreventivas, setOsPreventivas] = useState([]);
   const [osAtrasadas, setOsAtrasadas] = useState([]);
@@ -82,7 +95,7 @@ export default function Home() {
       const { data } = await api.get("/os", {
         params: {
           tipo: "PREVENTIVA",
-          situacao: "EM ABERTO,EM PROCESSO,PRONTO PARA FINALIZAÇÃO",
+          situacao: "EM ABERTO",
         },
       });
       setOsPreventivas(data);
@@ -95,6 +108,10 @@ export default function Home() {
   useEffect(() => {
     fetchOsPreventivas();
   }, [fetchOsPreventivas]);
+
+  useEffect(() => {
+    setEtapaDiagnostico(false);
+  }, [dadosModal.situacao, osAtual?._id]);
 
   const { data: equipamentosDoSetor = [] } = useGetEquipamentos(
     dadosModal.setor || "",
@@ -153,9 +170,6 @@ export default function Home() {
 
   const isOSPendente = (os) => {
     const status = os?.situacao?.toUpperCase().trim();
-    if (os?.tipo === "PREVENTIVA") {
-      return ["EM PROCESSO", "PRONTO PARA FINALIZAÇÃO"].includes(status);
-    }
     return [
       "ABERTO",
       "EM ABERTO",
@@ -169,9 +183,6 @@ export default function Home() {
       const status = os.situacao?.toUpperCase().trim();
       if (statusNome === "TOTAL") {
         return isOSPendente(os);
-      }
-      if (os.tipo === "PREVENTIVA") {
-        return status === statusNome.toUpperCase().trim();
       }
       return status === statusNome.toUpperCase().trim();
     });
@@ -286,6 +297,19 @@ export default function Home() {
       setIsModalOSOpen(false);
       setDadosModal({});
 
+      if (
+        notif.abrirSeManual(novaOSDoBanco, {
+          titulo:
+            dadosModal.tipo === "PREVENTIVA"
+              ? `OS Preventiva #${novaOSDoBanco.numeroOS} criada 🔄`
+              : `OS #${novaOSDoBanco.numeroOS} aberta 🚀`,
+          subtitulo:
+            "A OS foi registrada. O envio automático está desligado — avise o grupo e o técnico pelos botões abaixo.",
+        })
+      ) {
+        return;
+      }
+
       Swal.fire({
         ...swalConfig,
         title:
@@ -327,29 +351,31 @@ export default function Home() {
   };
 
   const preventivosAgrupados = useMemo(() => {
-    const preventivas = ordens.filter(
-      (os) => os.tipo === "PREVENTIVA" || os.servicoFrequenteId,
-    );
-    const grupos = {};
-    preventivas.forEach((os) => {
-      const chave = os.servicoFrequenteId || `manual_${os.descricaoAbertura}`;
-      if (!grupos[chave]) {
-        const servico = servicos.find((s) => s._id === os.servicoFrequenteId);
-        grupos[chave] = {
-          id: chave,
-          nome: servico?.nome || os.descricaoAbertura || "Preventiva",
-          setor: servico?.setor || os.setor,
-          equipamento: servico?.equipamento || os.equipamento,
-          periodicidadeDias: servico?.periodicidadeDias,
-          tempoExecucao: servico?.tempoExecucao,
-          proximaExecucao: servico?.proximaExecucao,
-          executor: servico?.executorPadrao || os.executor,
-          os: [],
-        };
+    const osPorServico = {};
+    ordens.forEach((os) => {
+      if (!os.servicoFrequenteId) return;
+      if (!osPorServico[os.servicoFrequenteId]) {
+        osPorServico[os.servicoFrequenteId] = [];
       }
-      grupos[chave].os.push(os);
+      osPorServico[os.servicoFrequenteId].push(os);
     });
-    return Object.values(grupos).sort((a, b) => b.os.length - a.os.length);
+
+    // Todo serviço recorrente ativo aparece, mesmo sem nenhuma OS pendente no
+    // momento — o card serve como visão geral, não só de pendências.
+    return servicos
+      .filter((s) => s.ativo)
+      .map((servico) => ({
+        id: servico._id,
+        nome: servico.nome,
+        setor: servico.setor,
+        equipamento: servico.equipamento,
+        periodicidadeDias: servico.periodicidadeDias,
+        tempoExecucao: servico.tempoExecucao,
+        proximaExecucao: servico.proximaExecucao,
+        executor: servico.executorPadrao,
+        os: osPorServico[servico._id] || [],
+      }))
+      .sort((a, b) => b.os.length - a.os.length);
   }, [ordens, servicos]);
 
   const handleAtualizarStatus = async () => {
@@ -407,7 +433,19 @@ export default function Home() {
         const formData = new FormData();
         formData.append("situacao", "EM PROCESSO");
         formData.append("motivoRejeicao", dadosModal.motivoRejeicao);
-        await useUpdateOs(osAtual._id, formData);
+        const respDevolucao = await useUpdateOs(osAtual._id, formData);
+        setModalFechamentoAberto(false);
+        setDadosModal({});
+        setNumeroOSParaBuscar("");
+        if (
+          notif.abrirSeManual(respDevolucao, {
+            titulo: `OS #${osAtual.numeroOS} devolvida 🔄`,
+            subtitulo:
+              "A OS voltou para execução. Avise o técnico e o solicitante pelos botões abaixo.",
+          })
+        ) {
+          return;
+        }
         Swal.fire({
           ...swalConfig,
           title: "OS Devolvida! 🔄",
@@ -417,9 +455,6 @@ export default function Home() {
           confirmButtonText: "Ok",
           confirmButtonColor: "#3b82f6",
         });
-        setModalFechamentoAberto(false);
-        setDadosModal({});
-        setNumeroOSParaBuscar("");
         return;
       }
 
@@ -431,15 +466,29 @@ export default function Home() {
           valorMaoDeObra,
           valorMaoDeObraExterna,
           dataPrevista,
+          diagnostico,
         } = dadosModal;
         const valorMDOValido =
           tipoMDO === "Interna" ? valorMaoDeObra : valorMaoDeObraExterna;
-        if (!pecasUtilizadas || !valorMDOValido) {
+
+        if (!etapaDiagnostico) {
+          if (!pecasUtilizadas || !valorMDOValido) {
+            return Toast.fire({
+              icon: "warning",
+              title: "Preencha Peças e MDO!",
+            });
+          }
+          setEtapaDiagnostico(true);
+          return;
+        }
+
+        if (!diagnostico?.trim()) {
           return Toast.fire({
             icon: "warning",
-            title: "Preencha Peças e MDO!",
+            title: "Preencha o diagnóstico do problema!",
           });
         }
+
         const mdoSelecionada = dadosModal.tipoMDO || tipoMDO;
         await useLancarPecas(osAtual.numeroOS, {
           peca: pecasUtilizadas,
@@ -457,6 +506,7 @@ export default function Home() {
         statusForm.append("dataParaConcluir", new Date().toISOString());
         statusForm.append("pecasUtilizadas", pecasUtilizadas || "");
         statusForm.append("valorPecas", valorPecas || 0);
+        statusForm.append("diagnostico", diagnostico.trim());
         if (tipoMDO === "Externa") {
           statusForm.append(
             "valorMaoDeObraExterna",
@@ -468,8 +518,13 @@ export default function Home() {
           statusForm.append("valorMaoDeObraExterna", 0);
         }
         if (dataPrevista) statusForm.append("dataPrevista", dataPrevista);
-        await useUpdateOs(osAtual._id, statusForm);
-        Swal.fire({
+        const respPronto = await useUpdateOs(osAtual._id, statusForm);
+        const abriuManualPronto = notif.abrirSeManual(respPronto, {
+          titulo: `Custos lançados na OS #${osAtual.numeroOS} 💰`,
+          subtitulo:
+            "A OS aguarda a conferência do solicitante. Avise-o pelo botão abaixo.",
+        });
+        if (!abriuManualPronto) Swal.fire({
           ...swalConfig,
           title: "Custos Lançados! 💰",
           html: `<p>A OS agora aguarda a conferência do solicitante para ser finalizada.</p>
@@ -490,8 +545,21 @@ export default function Home() {
             }
           }
         });
-        await useUpdateOs(osAtual._id, formData);
-        if (novaSituacao === "CONCLUÍDO") {
+        const respStatus = await useUpdateOs(osAtual._id, formData);
+        const abriuManual = notif.abrirSeManual(respStatus, {
+          titulo:
+            novaSituacao === "CONCLUÍDO"
+              ? `OS #${osAtual.numeroOS} finalizada ✅`
+              : `OS #${osAtual.numeroOS} atualizada 👨‍🔧`,
+          subtitulo:
+            novaSituacao === "CONCLUÍDO"
+              ? "A OS foi concluída. Copie o relatório para o grupo de fechamento."
+              : "Status atualizado. Avise os envolvidos pelos botões abaixo.",
+        });
+        // Com envio manual, o modal de notificação substitui o alerta.
+        if (abriuManual) {
+          /* nada */
+        } else if (novaSituacao === "CONCLUÍDO") {
           Swal.fire({
             ...swalConfig,
             title: "OS Finalizada! ✅",
@@ -542,8 +610,6 @@ export default function Home() {
         "EM PROCESSO",
         "PRONTO PARA FINALIZAÇÃO",
       ].includes(status);
-      const isPreventivaBloqueada =
-        os.tipo === "PREVENTIVA" && ["ABERTO", "EM ABERTO"].includes(status);
 
       let permissaoAcesso = isAdmin;
       if (!isAdmin) {
@@ -551,26 +617,8 @@ export default function Home() {
           permissaoAcesso = nomeExecutorOS === nomeLogado;
         else permissaoAcesso = nomeSolicitanteOS === nomeLogado;
       }
-      return (
-        pertenceAoSelecionado &&
-        isPendente &&
-        permissaoAcesso &&
-        !isPreventivaBloqueada
-      );
+      return pertenceAoSelecionado && isPendente && permissaoAcesso;
     });
-    console.log(`Clicou em: "${nome}" (${tipo})`);
-    console.log(`Total ordens: ${ordens.length}`);
-    console.log(`Filtradas: ${filtradas.length}`);
-    console.log(
-      "Preventivas EM PROCESSO:",
-      ordens
-        .filter((o) => o.tipo === "PREVENTIVA" && o.situacao === "EM PROCESSO")
-        .map((o) => ({
-          num: o.numeroOS,
-          exec: o.executor,
-          sol: o.solicitante,
-        })),
-    );
     setOsFiltradas(filtradas);
     setExecutorNome(nome);
     setIsSolicitante(tipo);
@@ -761,40 +809,51 @@ export default function Home() {
             },
           ]
         : []),
-      ...(dadosModal.situacao === "PRONTO PARA FINALIZAÇÃO"
+      ...(dadosModal.situacao === "PRONTO PARA FINALIZAÇÃO" &&
+      etapaDiagnostico
         ? [
             {
-              name: "pecasUtilizadas",
-              label: "Peças Utilizadas",
-              type: "text",
-            },
-            {
-              name: "valorPecas",
-              label: "Valor Total das Peças (R$)",
-              type: "number",
-            },
-            {
-              name: "tipoMDO",
-              label: "Tipo de Mão de Obra",
-              type: "select",
-              options: [
-                { label: "Interna", value: "Interna" },
-                { label: "Externa", value: "Externa" },
-              ],
-            },
-            {
-              name:
-                (dadosModal.tipoMDO || tipoMDO) === "Externa"
-                  ? "valorMaoDeObraExterna"
-                  : "valorMaoDeObra",
-              label:
-                (dadosModal.tipoMDO || tipoMDO) === "Externa"
-                  ? "Valor MDO Externa (R$)"
-                  : "Valor MDO Interna (R$)",
-              type: "number",
+              name: "diagnostico",
+              label: "Descrição do Problema (diagnóstico — obrigatório)",
+              type: "textarea",
+              placeholder:
+                "Descreva o diagnóstico do problema encontrado...",
             },
           ]
-        : []),
+        : dadosModal.situacao === "PRONTO PARA FINALIZAÇÃO"
+          ? [
+              {
+                name: "pecasUtilizadas",
+                label: "Peças Utilizadas",
+                type: "text",
+              },
+              {
+                name: "valorPecas",
+                label: "Valor Total das Peças (R$)",
+                type: "number",
+              },
+              {
+                name: "tipoMDO",
+                label: "Tipo de Mão de Obra",
+                type: "select",
+                options: [
+                  { label: "Interna", value: "Interna" },
+                  { label: "Externa", value: "Externa" },
+                ],
+              },
+              {
+                name:
+                  (dadosModal.tipoMDO || tipoMDO) === "Externa"
+                    ? "valorMaoDeObraExterna"
+                    : "valorMaoDeObra",
+                label:
+                  (dadosModal.tipoMDO || tipoMDO) === "Externa"
+                    ? "Valor MDO Externa (R$)"
+                    : "Valor MDO Interna (R$)",
+                type: "number",
+              },
+            ]
+          : []),
       ...(dadosModal.situacao === "CONCLUÍDO"
         ? [
             {
@@ -829,6 +888,7 @@ export default function Home() {
     isAdmin,
     isDonoDaOS,
     osAtual,
+    etapaDiagnostico,
   ]);
 
   const ossParaProcessar = useMemo(() => {
@@ -845,20 +905,15 @@ export default function Home() {
     const pendentes = ordens.filter(isOSPendente);
 
     return {
-      aberto: ordens.filter(
-        (os) =>
-          ["ABERTO", "EM ABERTO"].includes(os.situacao?.toUpperCase().trim()) &&
-          os.tipo !== "PREVENTIVA",
+      aberto: ordens.filter((os) =>
+        ["ABERTO", "EM ABERTO"].includes(os.situacao?.toUpperCase().trim()),
       ).length,
       processo: ordens.filter(
-        (os) =>
-          os.situacao?.toUpperCase().trim() === "EM PROCESSO" &&
-          (os.tipo !== "PREVENTIVA" || isOSPendente(os)),
+        (os) => os.situacao?.toUpperCase().trim() === "EM PROCESSO",
       ).length,
       pronto: ordens.filter(
         (os) =>
-          os.situacao?.toUpperCase().trim() === "PRONTO PARA FINALIZAÇÃO" &&
-          (os.tipo !== "PREVENTIVA" || isOSPendente(os)),
+          os.situacao?.toUpperCase().trim() === "PRONTO PARA FINALIZAÇÃO",
       ).length,
       total: pendentes.length,
       preventivasAberto: ordens.filter(
@@ -895,7 +950,7 @@ export default function Home() {
         };
       const status = os.situacao?.toUpperCase().trim();
       if (status === "ABERTO" || status === "EM ABERTO") {
-        if (os.tipo !== "PREVENTIVA") acc[nomeSolicitante].aberto++;
+        acc[nomeSolicitante].aberto++;
       }
       if (status === "EM PROCESSO") acc[nomeSolicitante].processo++;
       if (status === "PRONTO PARA FINALIZAÇÃO") acc[nomeSolicitante].pronto++;
@@ -932,7 +987,7 @@ export default function Home() {
           pronto: 0,
         };
       if (status === "ABERTO" || status === "EM ABERTO") {
-        if (os.tipo !== "PREVENTIVA") agrupado[nomeExec].aberto++;
+        agrupado[nomeExec].aberto++;
       }
       if (status === "EM PROCESSO") agrupado[nomeExec].processo++;
       if (status === "PRONTO PARA FINALIZAÇÃO") agrupado[nomeExec].pronto++;
@@ -1088,15 +1143,33 @@ export default function Home() {
                 </S.ResumoItem>
               )}
             </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsResumoPendentesOpen(true)}
+                style={{
+                  marginTop: "16px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "9px 14px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(59, 130, 246, 0.3)",
+                  background: "rgba(59, 130, 246, 0.1)",
+                  color: "#93c5fd",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+                title="Gera uma mensagem única com as OS pendentes para colar no grupo"
+              >
+                📋 Resumo de pendentes para o grupo
+              </button>
+            )}
           </S.Card>
         )}
 
-        {(isAdmin || isExecutor) &&
-          preventivosAgrupados.filter((grupo) => {
-            const servico = servicos.find((s) => s._id === grupo.id);
-            if (!servico || !servico.ativo) return false;
-            return grupo.os.some((o) => o.situacao !== "CONCLUÍDO");
-          }).length > 0 && (
+        {(isAdmin || isExecutor) && preventivosAgrupados.length > 0 && (
             <S.Card
               style={{ maxWidth: "100%", flex: "1 1 100%", overflow: "hidden" }}
             >
@@ -1112,15 +1185,10 @@ export default function Home() {
                 }}
               >
                 {preventivosAgrupados
-                  .filter((grupo) => {
-                    const servico = servicos.find((s) => s._id === grupo.id);
-                    if (!servico || !servico.ativo) return false;
-                    return grupo.os.some((o) => o.situacao !== "CONCLUÍDO");
-                  })
                   .map((grupo) => {
                     const isExpanded = expandedServico === grupo.id;
-                    const emProcesso = grupo.os.filter(
-                      (o) => o.situacao === "EM PROCESSO",
+                    const pendentes = grupo.os.filter(
+                      (o) => o.situacao === "EM ABERTO",
                     ).length;
                     const concluidas = grupo.os.filter(
                       (o) => o.situacao === "CONCLUÍDO",
@@ -1190,7 +1258,7 @@ export default function Home() {
                               flexShrink: 0,
                             }}
                           >
-                            {emProcesso > 0 && (
+                            {pendentes > 0 ? (
                               <span
                                 style={{
                                   background: "rgba(245,158,11,0.1)",
@@ -1201,8 +1269,27 @@ export default function Home() {
                                   borderRadius: "999px",
                                 }}
                               >
-                                {emProcesso} processo
+                                {pendentes} pendente{pendentes !== 1 ? "s" : ""}
                               </span>
+                            ) : (
+                              grupo.proximaExecucao && (
+                                <span
+                                  style={{
+                                    background: "rgba(113,113,122,0.15)",
+                                    color: "#a1a1aa",
+                                    fontSize: "11px",
+                                    fontWeight: 600,
+                                    padding: "3px 8px",
+                                    borderRadius: "999px",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  Próxima:{" "}
+                                  {new Date(
+                                    grupo.proximaExecucao,
+                                  ).toLocaleDateString("pt-BR")}
+                                </span>
+                              )
                             )}
                             <span
                               style={{
@@ -1265,7 +1352,7 @@ export default function Home() {
                                 <span>Descrição</span>
                                 <span>Abertura</span>
                                 <span>Fechamento</span>
-                                <span>Dias p/ Exec </span>
+                                <span>Prazo</span>
                                 <span>Status</span>
                               </div>
 
@@ -1282,14 +1369,6 @@ export default function Home() {
                                       bg: "rgba(59,130,246,0.1)",
                                       text: "#3b82f6",
                                     },
-                                    "EM PROCESSO": {
-                                      bg: "rgba(245,158,11,0.1)",
-                                      text: "#f59e0b",
-                                    },
-                                    "PRONTO PARA FINALIZAÇÃO": {
-                                      bg: "rgba(168,85,247,0.1)",
-                                      text: "#a855f7",
-                                    },
                                     CONCLUÍDO: {
                                       bg: "rgba(16,185,129,0.1)",
                                       text: "#10b981",
@@ -1299,19 +1378,15 @@ export default function Home() {
                                     text: "#71717a",
                                   };
 
-                                  const renderDiasParaProcesso = () => {
-                                    if (
-                                      os.situacao !== "EM ABERTO" ||
-                                      os.diasParaProcesso === null ||
-                                      os.diasParaProcesso === undefined
-                                    ) {
+                                  const renderPrazo = () => {
+                                    if (os.situacao !== "EM ABERTO") {
                                       return (
                                         <span style={{ color: "#71717a" }}>
                                           —
                                         </span>
                                       );
                                     }
-                                    if (os.diasParaProcesso <= 0) {
+                                    if (os.atrasada) {
                                       return (
                                         <span
                                           style={{
@@ -1319,21 +1394,18 @@ export default function Home() {
                                             fontWeight: 600,
                                           }}
                                         >
-                                          Hoje
+                                          Atrasada
                                         </span>
                                       );
                                     }
                                     return (
                                       <span
                                         style={{
-                                          color:
-                                            os.diasParaProcesso <= 3
-                                              ? "#f59e0b"
-                                              : "#10b981",
+                                          color: "#10b981",
                                           fontWeight: 600,
                                         }}
                                       >
-                                        {os.diasParaProcesso}d
+                                        Hoje
                                       </span>
                                     );
                                   };
@@ -1395,7 +1467,7 @@ export default function Home() {
                                           : "—"}
                                       </span>
                                       <span style={{ fontSize: "12px" }}>
-                                        {renderDiasParaProcesso()}
+                                        {renderPrazo()}
                                       </span>
                                       {/* ✅ novo */}
                                       <span
@@ -1425,7 +1497,9 @@ export default function Home() {
                                     fontSize: "13px",
                                   }}
                                 >
-                                  Nenhuma OS criada ainda.
+                                  Nenhuma OS em aberto no momento — a próxima
+                                  será criada automaticamente na data
+                                  agendada.
                                 </div>
                               )}
                             </div>
@@ -1597,11 +1671,17 @@ export default function Home() {
         <ModalBase
           key={`modal-fechamento-${osAtual?._id}`}
           isOpen={modalFechamentoAberto}
-          onClose={() => setModalFechamentoAberto(false)}
+          onClose={() => {
+            setModalFechamentoAberto(false);
+            setEtapaDiagnostico(false);
+          }}
           title={`OS #${osAtual?.numeroOS}`}
           subtitle={
             osAtual
-              ? `Solicitante: ${osAtual.solicitante} | Setor: ${osAtual.setor}`
+              ? dadosModal.situacao === "PRONTO PARA FINALIZAÇÃO" &&
+                etapaDiagnostico
+                ? "Etapa 2/2 — Diagnóstico do problema"
+                : `Solicitante: ${osAtual.solicitante} | Setor: ${osAtual.setor}`
               : ""
           }
           fields={fieldsFechamento}
@@ -1609,8 +1689,12 @@ export default function Home() {
           setData={setDadosModal}
           onSubmit={handleAtualizarStatus}
           disableSubmit={
-            dadosModal.situacao === "CONCLUÍDO" &&
-            (!dadosModal.descricaoFechamento || !dadosModal.arquivoFechamento)
+            (dadosModal.situacao === "CONCLUÍDO" &&
+              (!dadosModal.descricaoFechamento ||
+                !dadosModal.arquivoFechamento)) ||
+            (dadosModal.situacao === "PRONTO PARA FINALIZAÇÃO" &&
+              etapaDiagnostico &&
+              !dadosModal.diagnostico?.trim())
           }
           isLoading={isUpdating}
         />
@@ -1620,6 +1704,7 @@ export default function Home() {
           title={`Pendências: ${executorNome}`}
           data={osFiltradas}
           status={isSolicitante}
+          onNotificar={notif.abrirDaOS}
           onFinalizar={(os) => {
             const isAdmin = user?.funcoes?.includes("ADMIN");
             const isExecutorLogado = user?.funcoes?.includes("EXECUTOR");
@@ -1658,6 +1743,12 @@ export default function Home() {
           }}
         />
       </S.HomeContainer>
+
+      <NotificacaoManualModal {...notif.modalProps} />
+      <ResumoPendentesModal
+        isOpen={isResumoPendentesOpen}
+        onClose={() => setIsResumoPendentesOpen(false)}
+      />
     </div>
   );
 }

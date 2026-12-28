@@ -11,6 +11,7 @@ import {
   Pencil,
   X,
   Save,
+  FilePlus2,
 } from "lucide-react";
 
 const swalConfig = {
@@ -46,7 +47,7 @@ const GerenciaServicos = () => {
       const { data } = await api.get("/os", {
         params: {
           tipo: "PREVENTIVA",
-          situacao: "EM ABERTO,EM PROCESSO,PRONTO PARA FINALIZAÇÃO",
+          situacao: "EM ABERTO",
         },
       });
       setOsAtrasadas(data.filter((os) => os.atrasada === true));
@@ -69,16 +70,7 @@ const GerenciaServicos = () => {
     return Math.ceil((alvo - hoje) / (1000 * 60 * 60 * 24));
   };
 
-  // ✅ [ALTERAÇÃO 2] Calcula o prazo limite real da OS: dataAbertura + periodicidadeDias
-  const calcularPrazoLimite = (os) => {
-    if (!os.dataAbertura || !os.periodicidadeDias) return null;
-    const prazo = new Date(os.dataAbertura);
-    prazo.setDate(prazo.getDate() + os.periodicidadeDias);
-    return prazo;
-  };
-
-  // ✅ [ALTERAÇÃO 3] Dias de atraso baseado no prazo real (dataAbertura + periodicidadeDias)
-  // ✅ Dias de atraso = hoje - dataAbertura
+  // Dias de atraso = hoje - dataAbertura
   const calcularDiasAtraso = (os) => {
     const abertura = new Date(os.dataAbertura);
     abertura.setHours(0, 0, 0, 0);
@@ -86,8 +78,6 @@ const GerenciaServicos = () => {
     hoje.setHours(0, 0, 0, 0);
     return Math.ceil((hoje - abertura) / (1000 * 60 * 60 * 24));
   };
-
-  // calcularPrazoLimite não é mais necessário — remover
 
   // ── Toggle ────────────────────────────────────────
   const handleToggle = async (preventiva) => {
@@ -124,6 +114,49 @@ const GerenciaServicos = () => {
     }
   };
 
+  // ── Gerar OS manualmente ──────────────────────────
+  // Usado para recuperar uma OS preventiva apagada por engano. Não dispara
+  // WhatsApp: é uma correção, o executor já foi avisado no ciclo original.
+  const handleGerarOS = async (preventiva) => {
+    const { isConfirmed } = await Swal.fire({
+      ...swalConfig,
+      icon: "question",
+      title: "Gerar OS agora?",
+      html: `<p>Será criada uma nova OS em aberto para <strong>"${preventiva.nome}"</strong>.</p>
+             <p style="font-size:13px;color:#71717a;margin-top:10px">
+               🔕 Nenhuma mensagem de WhatsApp será enviada.<br/>
+               📅 A data da próxima execução automática não muda.
+             </p>`,
+      showCancelButton: true,
+      confirmButtonText: "Sim, gerar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#10b981",
+    });
+    if (!isConfirmed) return;
+
+    try {
+      const { data } = await api.post(
+        `/os/preventivas/${preventiva._id}/executar`,
+        { notificar: false }
+      );
+      await Promise.all([fetchPreventivas(), fetchOsAtrasadas()]);
+      Swal.fire({
+        ...swalConfig,
+        icon: "success",
+        title: `OS #${data.numeroOS} criada!`,
+        text: "A preventiva voltou a aparecer no painel inicial.",
+        confirmButtonColor: "#10b981",
+      });
+    } catch (err) {
+      Swal.fire({
+        ...swalConfig,
+        icon: "error",
+        title: "Erro ao gerar OS",
+        text: err.response?.data?.erro || "Não foi possível criar a OS.",
+      });
+    }
+  };
+
   // ── Abrir edição ──────────────────────────────────
   const handleAbrirEdicao = (preventiva) => {
     setEditando(preventiva);
@@ -134,6 +167,7 @@ const GerenciaServicos = () => {
       executorPadrao: preventiva.executorPadrao || "",
       prioridade: preventiva.prioridade || "Normal",
       periodicidadeDias: preventiva.periodicidadeDias || "",
+      tempoExecucao: preventiva.tempoExecucao || "",
       descricao: preventiva.descricao || "",
     });
   };
@@ -142,15 +176,29 @@ const GerenciaServicos = () => {
   const handleSalvarEdicao = async (e) => {
     e.preventDefault();
     try {
-      await api.put(`/os/preventivas/${editando._id}`, editForm);
-      await fetchPreventivas();
+      const { data } = await api.put(
+        `/os/preventivas/${editando._id}`,
+        editForm
+      );
+      await Promise.all([fetchPreventivas(), fetchOsAtrasadas()]);
       setEditando(null);
+
+      const sincronizadas = data?.sincronizacao?.numeros || [];
       Swal.fire({
         ...swalConfig,
         icon: "success",
         title: "Preventiva atualizada!",
-        timer: 2000,
-        showConfirmButton: false,
+        html: sincronizadas.length
+          ? `<p style="font-size:13px;color:#a1a1aa">
+               🔄 O novo prazo foi aplicado também ${
+                 sincronizadas.length === 1 ? "na OS" : "nas OS"
+               }
+               <strong>${sincronizadas.map((n) => `#${n}`).join(", ")}</strong>,
+               que ${sincronizadas.length === 1 ? "já estava" : "já estavam"} em andamento.
+             </p>`
+          : undefined,
+        timer: sincronizadas.length ? undefined : 2000,
+        showConfirmButton: sincronizadas.length > 0,
       });
     } catch (err) {
       Swal.fire({
@@ -452,6 +500,20 @@ const GerenciaServicos = () => {
                             >
                               <Pencil size={16} />
                             </button>
+                            {p.ativo && (
+                              <button
+                                onClick={() => handleGerarOS(p)}
+                                title="Gerar OS agora (sem WhatsApp)"
+                                style={{
+                                  background: "none",
+                                  border: "none",
+                                  cursor: "pointer",
+                                  color: "#10b981",
+                                }}
+                              >
+                                <FilePlus2 size={16} />
+                              </button>
+                            )}
                             <button
                               onClick={() => handleToggle(p)}
                               title={p.ativo ? "Desabilitar" : "Habilitar"}
@@ -507,7 +569,6 @@ const GerenciaServicos = () => {
                 </thead>
                 <tbody>
                   {osAtrasadas.map((os) => {
-                    const prazoLimite = calcularPrazoLimite(os);
                     const diasAtraso = calcularDiasAtraso(os);
                     return (
                       <tr key={os._id}>
