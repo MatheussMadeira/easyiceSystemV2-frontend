@@ -227,21 +227,29 @@ export default function Home() {
       }
     }
 
-    if (!isAdmin) {
-      const possuiPendencia = ordens.some(
-        (os) =>
-          os.solicitante?.toUpperCase().trim() === nomeUsuarioLogado &&
-          os.situacao === "PRONTO PARA FINALIZAÇÃO",
-      );
-      if (possuiPendencia) {
-        return Swal.fire({
-          ...swalConfig,
-          icon: "error",
-          title: "Operação não autorizada",
-          text: "Você possui Ordens de Serviço aguardando sua finalização. Por favor, finalize as OS's concluídas antes de abrir uma nova.",
-          confirmButtonColor: "#ef4444",
-        });
-      }
+    // Vale para todos, inclusive ADMIN: o solicitante da OS nova precisa
+    // finalizar antes as OS dele que estão prontas. (O backend confere também.)
+    const solicitanteDaNovaOS = isAdmin
+      ? solicitanteSelecionado
+      : nomeUsuarioLogado;
+    const prontasParaFinalizar = ordens.filter(
+      (os) =>
+        solicitanteDaNovaOS &&
+        os.solicitante?.toUpperCase().trim() === solicitanteDaNovaOS &&
+        os.situacao === "PRONTO PARA FINALIZAÇÃO",
+    );
+    if (prontasParaFinalizar.length > 0) {
+      const lista = prontasParaFinalizar.map((os) => `#${os.numeroOS}`).join(", ");
+      const eOProprio = solicitanteDaNovaOS === nomeUsuarioLogado;
+      return Swal.fire({
+        ...swalConfig,
+        icon: "error",
+        title: "Operação não autorizada",
+        text: eOProprio
+          ? `Você possui OS aguardando sua finalização (${lista}). Finalize antes de abrir uma nova.`
+          : `${dadosModal.solicitante} possui OS aguardando finalização (${lista}). Ela precisa ser finalizada antes de abrir uma nova OS nesse nome.`,
+        confirmButtonColor: "#ef4444",
+      });
     }
 
     if (!isAdmin && solicitanteSelecionado !== nomeUsuarioLogado) {
@@ -332,6 +340,15 @@ export default function Home() {
         confirmButtonText: "Entendido",
       });
     } catch (err) {
+      if (err.response?.data?.codigo === "PENDENTE_FINALIZACAO") {
+        return Swal.fire({
+          ...swalConfig,
+          icon: "error",
+          title: "Operação não autorizada",
+          text: err.response.data.erro,
+          confirmButtonColor: "#ef4444",
+        });
+      }
       let msg = "Não foi possível abrir a OS.";
       if (err.response?.status === 413 || err.message?.includes("too large")) {
         msg = "O arquivo selecionado é muito grande! O limite é de 50MB.";
