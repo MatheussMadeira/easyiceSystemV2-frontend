@@ -109,23 +109,6 @@ export const Preview = styled.pre`
   overflow-y: auto;
 `;
 
-export const TextoEditavel = styled.textarea`
-  background: #09090b;
-  border: 1px solid #27272a;
-  border-radius: 8px;
-  padding: 12px;
-  color: #d4d4d8;
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.5;
-  min-height: 260px;
-  resize: vertical;
-  outline: none;
-  &:focus {
-    border-color: #3b82f6;
-  }
-`;
-
 export const Acoes = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -168,35 +151,6 @@ export const BotaoAcao = styled.button`
 export const Aviso = styled.span`
   color: #71717a;
   font-size: 11px;
-`;
-
-export const Controles = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: flex-end;
-
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    color: #a1a1aa;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-  }
-
-  select,
-  input {
-    background: #18181b;
-    border: 1px solid #27272a;
-    border-radius: 8px;
-    color: #fafafa;
-    padding: 8px 10px;
-    font-size: 13px;
-    outline: none;
-    color-scheme: dark;
-  }
 `;
 
 export const Footer = styled.div`

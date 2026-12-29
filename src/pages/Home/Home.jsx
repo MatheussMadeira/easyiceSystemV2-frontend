@@ -14,7 +14,6 @@ import { Calendar, AlertTriangle } from "lucide-react";
 import ModalDashboard from "../../components/ModalDashboard/ModalDashboard.jsx";
 import api from "../../services/api";
 import NotificacaoManualModal from "../../components/NotificacaoManual/NotificacaoManualModal.jsx";
-import ResumoPendentesModal from "../../components/NotificacaoManual/ResumoPendentesModal.jsx";
 import { useNotificacaoManual } from "../../notificacoes/useNotificacaoManual.js";
 
 export default function Home() {
@@ -84,7 +83,6 @@ export default function Home() {
 
   // Envio manual de notificações (contingência: sem disparo automático).
   const notif = useNotificacaoManual();
-  const [isResumoPendentesOpen, setIsResumoPendentesOpen] = useState(false);
 
   // ✅ [NOVO] Estado unificado para preventivas (uma única chamada à API)
   const [osPreventivas, setOsPreventivas] = useState([]);
@@ -1143,29 +1141,6 @@ export default function Home() {
                 </S.ResumoItem>
               )}
             </div>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setIsResumoPendentesOpen(true)}
-                style={{
-                  marginTop: "16px",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  padding: "9px 14px",
-                  borderRadius: "8px",
-                  border: "1px solid rgba(59, 130, 246, 0.3)",
-                  background: "rgba(59, 130, 246, 0.1)",
-                  color: "#93c5fd",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-                title="Gera uma mensagem única com as OS pendentes para colar no grupo"
-              >
-                📋 Resumo de pendentes para o grupo
-              </button>
-            )}
           </S.Card>
         )}
 
@@ -1745,10 +1720,6 @@ export default function Home() {
       </S.HomeContainer>
 
       <NotificacaoManualModal {...notif.modalProps} />
-      <ResumoPendentesModal
-        isOpen={isResumoPendentesOpen}
-        onClose={() => setIsResumoPendentesOpen(false)}
-      />
     </div>
   );
 }
